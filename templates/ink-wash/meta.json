@@ -1,0 +1,8 @@
+{
+  "id": "ink-wash",
+  "name": "水墨·留白",
+  "industry": ["文化", "教育", "文旅", "品牌"],
+  "scene": "文化主题 / 国学课程 / 品牌故事 / 文旅推介",
+  "page_types": ["cover", "content", "compare", "data", "summary", "section"],
+  "personality": "宣纸白底、墨色宋体标题、朱红印章点缀、大留白与淡墨层次"
+}

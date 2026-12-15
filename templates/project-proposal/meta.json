@@ -1,0 +1,8 @@
+{
+  "id": "project-proposal",
+  "name": "项目方案 / 立项",
+  "industry": ["制造", "互联网", "服务业"],
+  "scene": "方案汇报 / 立项评审",
+  "page_types": ["cover", "section", "content", "compare", "summary"],
+  "personality": "深灰与橙、章节感强、结论先行"
+}

@@ -1,0 +1,19 @@
+{
+  "colors": {
+    "primary": "#23211E",
+    "accent": "#A63B32",
+    "text": "#2B2824",
+    "muted": "#7D766A",
+    "bg": "#F6F2EA",
+    "surface": "#E7E1D3",
+    "divider": "#CFC7B6"
+  },
+  "palette": ["#23211E", "#A63B32", "#8C8577", "#C9C1B2", "#5C564D"],
+  "fonts": {
+    "title": "SimSun",
+    "body": "Microsoft YaHei"
+  },
+  "margin_in": 0.7,
+  "line_spacing": 1.5,
+  "page_number": true
+}

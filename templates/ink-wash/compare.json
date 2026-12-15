@@ -1,0 +1,27 @@
+{
+  "page_type": "compare",
+  "decor": [
+    {"kind": "rect", "x": 0.7, "y": 0.62, "w": 11.93, "h": 0.015, "color": "divider"},
+    {"kind": "rect", "x": 12.05, "y": 0.88, "w": 0.45, "h": 0.45, "color": "accent"},
+    {"kind": "rect", "x": 12.15, "y": 0.98, "w": 0.25, "h": 0.25, "color": "bg"},
+    {"kind": "rect", "x": 0.7, "y": 1.72, "w": 5.8, "h": 4.5, "color": "surface"},
+    {"kind": "rect", "x": 6.83, "y": 1.72, "w": 5.8, "h": 4.5, "color": "surface"},
+    {"kind": "rect", "x": 0.7, "y": 1.72, "w": 5.8, "h": 0.05, "color": "primary"},
+    {"kind": "rect", "x": 6.83, "y": 1.72, "w": 5.8, "h": 0.05, "color": "accent"},
+    {"kind": "rect", "x": 6.665, "y": 1.85, "w": 0.015, "h": 4.2, "color": "divider"}
+  ],
+  "slots": [
+    {"name": "title", "x": 0.98, "y": 0.84, "w": 10.6, "h": 0.78,
+     "font_size": 26, "max_lines": 2, "bold": true},
+    {"name": "left_label", "x": 1.0, "y": 1.95, "w": 5.2, "h": 0.42,
+     "font_size": 18, "max_lines": 1, "bold": true, "color": "primary"},
+    {"name": "left_points", "x": 1.0, "y": 2.45, "w": 5.2, "h": 3.55,
+     "font_size": 16, "max_lines": 6, "bullet": true, "indent_in": 0.28},
+    {"name": "right_label", "x": 7.13, "y": 1.95, "w": 5.2, "h": 0.42,
+     "font_size": 18, "max_lines": 1, "bold": true, "color": "accent"},
+    {"name": "right_points", "x": 7.13, "y": 2.45, "w": 5.2, "h": 3.55,
+     "font_size": 16, "max_lines": 6, "bullet": true, "indent_in": 0.28},
+    {"name": "source", "x": 0.98, "y": 6.42, "w": 8.0, "h": 0.28,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "colors": {
+    "primary": "#185FA5",
+    "accent": "#BA7517",
+    "text": "#2C2C2A",
+    "muted": "#5F5E5A",
+    "bg": "#FFFFFF",
+    "surface": "#F2F6FA",
+    "divider": "#DDE3E9"
+  },
+  "palette": ["#185FA5", "#BA7517", "#8FB0CC", "#E0C48A", "#9AA5B1"],
+  "fonts": {
+    "title": "Microsoft YaHei",
+    "body": "Microsoft YaHei"
+  },
+  "margin_in": 0.6,
+  "line_spacing": 1.4,
+  "page_number": true
+}

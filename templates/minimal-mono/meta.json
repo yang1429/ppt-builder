@@ -1,0 +1,8 @@
+{
+  "id": "minimal-mono",
+  "name": "极简·灰度",
+  "industry": ["设计", "咨询", "教育", "通用"],
+  "scene": "作品集 / 汇报 / 提案",
+  "page_types": ["cover", "content", "compare", "data", "summary", "section"],
+  "personality": "黑白灰、大留白、细线框、灰度图表"
+}

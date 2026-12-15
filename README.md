@@ -1,0 +1,187 @@
+# PPTQoder 开源版
+
+开源、可离线运行的 PPTX 生成引擎：结构化大纲 JSON → 可编辑 PowerPoint 文件。
+面向中文汇报场景，引擎本身不依赖网络、模型 API、服务器或 API Key；
+大纲由宿主 Agent 写，那一步调用模型仍需要联网。
+
+本目录是**完整功能的开源本地版**，免费、不限次。另有一个付费云端版（PPTQoder Cloud），
+卖点不是多出来的生成能力，而是免安装、AI 大纲、扫描件 OCR、网页改稿和持续更新的模板。
+
+- 模型只负责写大纲，不写排版代码；
+- 渲染、折行、字号下降、表格/图表由固定 Python 代码完成；
+- 生成前先做版式模拟，放不下就返回结构化错误，不会产出半页文字；
+- 生成后自动做结构质检，可选的 PowerPoint COM 验收做真实几何检查。
+
+## 两个版本怎么选
+
+| | 开源本地版（本目录） | 云端 Pro |
+|---|---|---|
+| 费用 | 免费，本地不限次 | 按成功生成的份数购买 |
+| 运行位置 | 你的电脑 | 服务商服务器 |
+| 环境 | Python 3.10+、python-pptx、Pillow | 不用装 Python，Agent 直接调用 |
+| 大纲来源 | 宿主 Agent 用自有模型写 | 平台 AI：关键词、资料、PDF 都能生成 |
+| 扫描版 PDF | 不支持 | 支持 OCR |
+| 模板 | 6 套基础模板，可自行增改 | 后续新增的模板包与主题 |
+| 改稿 | 改大纲 JSON 后重渲染 | 网页逐页预览、在线编辑 |
+| 适合 | 要掌控、能装环境、可二次开发 | 开箱即用、不想碰环境 |
+
+- 开源版仓库：https://github.com/yang1429/ppt-builder
+- 云端版：`pptqoder-cloud`（客户侧技能）+ `host`（服务端），按次扣费。
+
+## 安装到 Agent
+
+把整个 `pptqoder/` 目录放进 Agent 的技能目录即可，`SKILL.md` 是入口，`engine/` 不要拆开。
+
+- TRAE：放到 `~/.trae-cn/skills/pptqoder`（Windows 为 `C:\Users\<你>\.trae-cn\skills\pptqoder`）
+- 其他 Agent：放到其 skills 目录，或只在当前项目内引用本目录
+
+技能本身不需要联网；生成时由宿主的模型写大纲。
+
+## 环境
+
+- Python 3.10+（实测 3.12.7）
+- `python-pptx` 1.0.2
+- `Pillow` 10.4.0
+- 测试：`pytest`（实测 7.4.4）
+- 可选验收：Windows + Microsoft PowerPoint + `pywin32`
+
+```bash
+pip install python-pptx pillow pytest
+```
+
+Windows 上文本度量使用系统 `Microsoft YaHei`；Linux 服务器需要安装 CJK 字体
+（`fonts-noto-cjk`）才能得到一致的字宽，详见 `assets/fonts/README.md`。
+
+## 快速开始
+
+```bash
+python scripts/build.py templates
+python scripts/build.py check tests/fixtures/quarterly-review.json
+python scripts/build.py build tests/fixtures/quarterly-review.json -o out/quarterly-review.pptx --confirm
+python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/quarterly-review-png
+```
+
+全部命令输出 JSON；非 0 退出码代表 `ok: false`。
+`build` 会自动调用 `scripts/validate_pptx.py` 做结构自检。
+`build` 不加 `--confirm` 时只返回 `CONFIRM_REQUIRED`，不写任何文件。
+
+## 两段式生成
+
+1. 宿主 Agent 用**自己的模型额度**写大纲，存到 `<交付目录>/.draft/<name>.json`；
+2. `check` 返回逐页可读大纲（`outline`）、页数、模板、`cost_if_confirmed`（当前未扣）和告警；
+3. Agent 把每页标题/要点/图表列给用户，并以提问收尾（先改哪几页 / 是否生成），等明确回答；
+4. `build ... --confirm` 才渲染，交付 PPTX 与 `<name>-png/` 图片文件夹；
+5. `.draft/` 里的 JSON 是中间文件，不交付、不贴原文。
+
+`--confirm` 是流程闸门，不是计费器。本目录不联网、不记账、不存密钥。
+
+### 次数落账（仅接入宿主平台时需要）
+
+开源版本地使用免费、不限次，可以直接忽略 `charge` 字段。
+只有把 skill 接入按次售卖的宿主平台时，平台才按 `build` 的最终 JSON 落账：
+
+| build 结果 | 扣次 |
+|---|---|
+| `ok: true` 且 `deliverables` 非空 | 扣 1 次，返回 `"charge": {"credits": 1, "status": "due"}` |
+| `CONFIRM_REQUIRED` / `QA_FAILED` / `INTERNAL` / 参数错误 | 不扣，`"charge": null` |
+
+`check` 只返回 `cost_if_confirmed` 预告，从不产生 `charge`。平台按成功结果落账一次，
+不要在用户确认时预扣。生成成功后不要再跑 `build` 导图（会再产生一次 `charge`），
+图片用 `qa_com.py` 导出。
+
+## 目录
+
+```
+engine/
+  constants.py   画布、字数上限、行高常量（唯一事实来源）
+  measure.py     CJK 字体解析与真实字宽测量
+  fit.py         折行、字号下降、截断、多段块的高度预算
+  layout.py      模板加载、安全区、槽位重叠校验
+  content.py     页型与字段的映射（渲染器和检查器共用）
+  validate.py    大纲 JSON 校验与归一化
+  checker.py     不写文件的版式模拟
+  charts.py      图表选型、表格列宽/行高/单元格折行
+  render.py      JSON → PPTX 字节流
+  cli.py         check / build / templates 实现
+scripts/
+  build.py       SKILL 唯一入口，带确认闸门与 QA
+  validate_pptx.py  零依赖 PPTX 结构检查
+  qa_com.py      开发用 PowerPoint 几何验收 + PNG 导出
+  calibrate.py   行高常量校准脚本
+templates/       六套模板，纯 JSON
+references/      大纲 schema、文案规则、模板目录、示例
+tests/           pytest + 三份端到端 fixture
+```
+
+## 工作原理
+
+1. **校验**：`validate_outline` 检查 schema、字数、页型、图表/表格结构，归一化字段。
+2. **版式模拟**：`check_outline` 用与渲染完全相同的度量、槽位和字号规则试排；
+   溢出、整条丢弃、标题截断在写文件前就报错。
+3. **渲染**：`render()` 返回 `bytes`，不落盘、不读环境变量、不联网。
+4. **质检**：生成后跑 `validate_pptx.py`；开发机上可再跑 `qa_com.py` 检查真实几何。
+
+### 折行与行高
+
+- CJK 逐字换行，拉丁按词换行；收尾标点并回上一字，避免行首出现"逗号"。
+- 可用宽度乘 `SAFE_RATIO = 0.97`，吸收字距误差。
+- 单倍行高按 **1.2em** 计算，并用精确 `spcPts` 写入 PPTX。
+  该值由 `scripts/calibrate.py` + PowerPoint COM 实测得出：20pt、140% 行距 → 每行 34pt。
+- 放不下时逐级降字号（最低为设计字号的 60%），仍放不下才截断并报告。
+
+### 表格
+
+- 列宽按内容权重分配，单元格按可用宽度折行，最多两行。
+- 行高显式写入，避免 PowerPoint 打开后自动撑高导致越界。
+- 单元格超长会被省略号截断并产生 `TABLE_TRUNCATED` warning。
+
+## 测试与验收
+
+```bash
+python -m pytest tests -q
+```
+
+覆盖度量、折行、模板几何、字段校验、六套模板的端到端渲染。
+
+真实渲染验收（可选，需要 PowerPoint）：
+
+```bash
+python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/png
+```
+
+检查项：形状是否在页面内、文本是否在形状内（容忍 4pt 字形边距）、导出 PNG 供肉眼检查。
+验收前不要声称"视觉已验证"。
+
+## 新增模板
+
+复制 `templates/quarterly-review/` 为新目录，然后：
+
+1. 改 `meta.json` 的 `id` / `name` / `page_types`；
+2. 改 `theme.json` 的配色、字体、页边距、行距；
+3. 改各页 `*.json` 的槽位坐标；
+4. 跑 `python scripts/build.py templates` 确认被识别；
+5. 用 `check` 跑一遍 fixture，槽位越界/重叠会在加载时报 `TEMPLATE_INVALID`。
+
+槽位规则：必须在 `margin_in` 安全区内、互不重叠、包含该页型必需槽位
+（cover: title；content: title+points；data: title+chart；summary: title+points；
+compare: title+left_points+right_points；section: title）。
+
+## 已知边界
+
+- 只支持中文排版标定；英文可混排，但版式按中文设计。
+- 不支持图片、Logo、图标库、动画、SmartArt；演讲备注页可用（每页 `notes`，≤ 400 字）。
+- 不嵌入字体：python-pptx 无此能力，换机器打开可能发生字体替换。
+- 图表为 PowerPoint 原生图表，可编辑；但数据标签位置由 PowerPoint 决定。
+- 不做内容改写：大纲写得空，排版救不回来。
+- 本目录是完整开源版，只包含本地引擎与 6 套基础模板；网页工作台、AI 大纲、
+  扫描件 OCR、模板商店等能力不在开源范围，见云端版 `pptqoder-cloud`。
+  本地开源版不计费，`--confirm` 只是流程闸门；云端版按成功生成的份数计费。
+
+## 开源协议
+
+MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声明即可。
+
+## 验收记录
+
+2026-11-24：三套模板共 33 页（13 / 10 / 10），PowerPoint COM 几何检查 0 违规，
+33 页 PNG 全部导出并逐页目检；`pytest` 58 项通过。

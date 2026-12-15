@@ -1,0 +1,22 @@
+{
+  "page_type": "cover",
+  "decor": [
+    {"kind": "rect", "x": 0.42, "y": 0.42, "w": 12.493, "h": 0.02, "color": "divider"},
+    {"kind": "rect", "x": 0.42, "y": 6.96, "w": 12.493, "h": 0.02, "color": "divider"},
+    {"kind": "rect", "x": 0.42, "y": 0.42, "w": 0.02, "h": 6.56, "color": "divider"},
+    {"kind": "rect", "x": 12.893, "y": 0.42, "w": 0.02, "h": 6.56, "color": "divider"},
+    {"kind": "rect", "x": 0.95, "y": 1.7, "w": 7.4, "h": 4.1, "color": "surface"},
+    {"kind": "rect", "x": 1.25, "y": 1.95, "w": 0.9, "h": 0.07, "color": "accent"},
+    {"kind": "rect", "x": 9.25, "y": 2.1, "w": 0.8, "h": 0.08, "color": "accent"},
+    {"kind": "rect", "x": 9.25, "y": 2.4, "w": 2.3, "h": 2.3, "color": "surface"},
+    {"kind": "rect", "x": 11.2, "y": 0.62, "w": 1.12, "h": 0.3, "color": "accent"}
+  ],
+  "slots": [
+    {"name": "title", "x": 1.25, "y": 2.15, "w": 6.9, "h": 2.5,
+     "font_size": 40, "max_lines": 3, "bold": true, "anchor": "middle"},
+    {"name": "sub", "x": 1.25, "y": 4.75, "w": 6.6, "h": 0.6,
+     "font_size": 18, "max_lines": 2, "color": "muted"},
+    {"name": "meta", "x": 1.25, "y": 6.3, "w": 6.0, "h": 0.3,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "title": "山水之间：宋代美学与当代设计",
+  "audience": "通识课学员",
+  "language": "zh",
+  "template_id": "ink-wash",
+  "slides": [
+    {
+      "index": 1,
+      "type": "cover",
+      "headline": "山水之间",
+      "sub": "宋代美学与当代设计 · 通识课",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 2,
+      "type": "section",
+      "headline": "为什么是宋代",
+      "kicker": "壹"
+    },
+    {
+      "index": 3,
+      "type": "content",
+      "headline": "宋人把审美变成日常",
+      "points": [
+        "器用、书法、绘画相互贯通",
+        "极简造型领先欧洲八百年",
+        "留白与克制成为共同语言"
+      ],
+      "source": "课程讲义"
+    },
+    {
+      "index": 4,
+      "type": "compare",
+      "headline": "宋画与明画的空间",
+      "compare": {
+        "left": {"label": "宋画", "points": ["截取局部，意在画外", "大量留白，呼吸感强"]},
+        "right": {"label": "明画", "points": ["全景构图，叙事完整", "细节繁密，装饰性强"]}
+      },
+      "source": "课程讲义"
+    },
+    {
+      "index": 5,
+      "type": "content",
+      "headline": "留白不是空白",
+      "points": [
+        "留白是给观者的位置",
+        "少一笔比多一笔更难",
+        "克制本身就是内容"
+      ],
+      "source": "课堂讨论"
+    },
+    {
+      "index": 6,
+      "type": "section",
+      "headline": "从器物回到日常",
+      "kicker": "贰"
+    },
+    {
+      "index": 7,
+      "type": "data",
+      "headline": "展品门类构成",
+      "visual": {
+        "kind": "pie",
+        "categories": ["书画", "瓷器", "家具", "文房"],
+        "series": [{"name": "门类占比", "values": [38, 27, 21, 14]}],
+        "unit": "%"
+      },
+      "source": "展览策展方案"
+    },
+    {
+      "index": 8,
+      "type": "data",
+      "headline": "课程安排",
+      "visual": {
+        "kind": "table",
+        "header": ["周次", "主题", "形式"],
+        "rows": [
+          ["一", "宋代审美总论", "讲授"],
+          ["二", "书画中的空间", "临摹"],
+          ["三", "器物与日常", "实作"]
+        ]
+      },
+      "source": "教学大纲"
+    },
+    {
+      "index": 9,
+      "type": "summary",
+      "headline": "以古开今",
+      "points": [
+        "先懂法度，再做减法",
+        "课程配套临摹与实作",
+        "秋季推出城市巡展"
+      ],
+      "source": "课程结论"
+    }
+  ]
+}

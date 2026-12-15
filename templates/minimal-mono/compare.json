@@ -1,0 +1,24 @@
+{
+  "page_type": "compare",
+  "decor": [
+    {"kind": "rect", "x": 0.7, "y": 0.62, "w": 11.93, "h": 0.02, "color": "divider"},
+    {"kind": "rect", "x": 11.55, "y": 0.62, "w": 1.08, "h": 0.3, "color": "accent"},
+    {"kind": "rect", "x": 0.7, "y": 1.72, "w": 5.8, "h": 4.5, "color": "surface"},
+    {"kind": "rect", "x": 6.83, "y": 1.72, "w": 5.8, "h": 4.5, "color": "surface"},
+    {"kind": "rect", "x": 6.665, "y": 1.85, "w": 0.015, "h": 4.2, "color": "divider"}
+  ],
+  "slots": [
+    {"name": "title", "x": 0.98, "y": 0.84, "w": 10.4, "h": 0.78,
+     "font_size": 26, "max_lines": 2, "bold": true},
+    {"name": "left_label", "x": 1.0, "y": 1.92, "w": 5.2, "h": 0.42,
+     "font_size": 18, "max_lines": 1, "bold": true, "color": "primary"},
+    {"name": "left_points", "x": 1.0, "y": 2.42, "w": 5.2, "h": 3.6,
+     "font_size": 16, "max_lines": 6, "bullet": true, "indent_in": 0.28},
+    {"name": "right_label", "x": 7.13, "y": 1.92, "w": 5.2, "h": 0.42,
+     "font_size": 18, "max_lines": 1, "bold": true, "color": "primary"},
+    {"name": "right_points", "x": 7.13, "y": 2.42, "w": 5.2, "h": 3.6,
+     "font_size": 16, "max_lines": 6, "bullet": true, "indent_in": 0.28},
+    {"name": "source", "x": 0.98, "y": 6.42, "w": 8.0, "h": 0.28,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

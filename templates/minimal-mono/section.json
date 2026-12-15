@@ -1,0 +1,18 @@
+{
+  "page_type": "section",
+  "decor": [
+    {"kind": "rect", "x": 0.42, "y": 0.42, "w": 12.493, "h": 0.02, "color": "divider"},
+    {"kind": "rect", "x": 0.42, "y": 6.96, "w": 12.493, "h": 0.02, "color": "divider"},
+    {"kind": "rect", "x": 0.42, "y": 0.42, "w": 0.02, "h": 6.56, "color": "divider"},
+    {"kind": "rect", "x": 12.893, "y": 0.42, "w": 0.02, "h": 6.56, "color": "divider"},
+    {"kind": "rect", "x": 0.95, "y": 3.45, "w": 5.6, "h": 0.04, "color": "accent"},
+    {"kind": "rect", "x": 10.35, "y": 1.73, "w": 0.85, "h": 0.08, "color": "accent"},
+    {"kind": "rect", "x": 10.35, "y": 2.05, "w": 2.1, "h": 2.1, "color": "surface"}
+  ],
+  "slots": [
+    {"name": "kicker", "x": 0.95, "y": 1.7, "w": 3.2, "h": 1.6,
+     "font_size": 80, "max_lines": 1, "bold": true, "color": "divider"},
+    {"name": "title", "x": 0.95, "y": 3.65, "w": 10.9, "h": 1.85,
+     "font_size": 40, "max_lines": 2, "bold": true}
+  ]
+}

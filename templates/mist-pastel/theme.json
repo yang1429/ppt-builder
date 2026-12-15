@@ -1,0 +1,21 @@
+{
+  "colors": {
+    "primary": "#3E454C",
+    "accent": "#7F9FB2",
+    "accent2": "#D89C8C",
+    "accent2_text": "#A4655A",
+    "text": "#3E454C",
+    "muted": "#8B857C",
+    "bg": "#FBF8F4",
+    "surface": "#EFE5DC",
+    "divider": "#DFD5CB"
+  },
+  "palette": ["#7F9FB2", "#D89C8C", "#A8BCB0", "#CBB8A5", "#8B857C"],
+  "fonts": {
+    "title": "Microsoft YaHei",
+    "body": "Microsoft YaHei"
+  },
+  "margin_in": 0.7,
+  "line_spacing": 1.45,
+  "page_number": true
+}

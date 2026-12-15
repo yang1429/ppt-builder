@@ -1,0 +1,17 @@
+{
+  "page_type": "data",
+  "decor": [
+    {"kind": "rect", "x": 0.7, "y": 0.62, "w": 11.93, "h": 0.015, "color": "divider"},
+    {"kind": "rect", "x": 12.05, "y": 0.88, "w": 0.45, "h": 0.45, "color": "accent"},
+    {"kind": "rect", "x": 12.15, "y": 0.98, "w": 0.25, "h": 0.25, "color": "bg"},
+    {"kind": "rect", "x": 0.7, "y": 1.28, "w": 0.06, "h": 0.66, "color": "accent"},
+    {"kind": "rect", "x": 0.95, "y": 2.12, "w": 11.43, "h": 4.18, "color": "surface"}
+  ],
+  "slots": [
+    {"name": "title", "x": 0.98, "y": 0.86, "w": 10.6, "h": 1.4,
+     "font_size": 30, "max_lines": 2, "bold": true},
+    {"name": "chart", "x": 1.05, "y": 2.32, "w": 11.2, "h": 3.85, "font_size": 12},
+    {"name": "source", "x": 0.98, "y": 6.42, "w": 8.0, "h": 0.28,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

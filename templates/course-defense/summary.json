@@ -1,0 +1,14 @@
+{
+  "page_type": "summary",
+  "decor": [
+    {"kind": "rect", "x": 0.9, "y": 0.72, "w": 0.6, "h": 0.05, "color": "accent"}
+  ],
+  "slots": [
+    {"name": "title", "x": 0.9, "y": 0.95, "w": 11.5, "h": 1.0,
+     "font_size": 30, "max_lines": 2, "bold": true},
+    {"name": "points", "x": 0.9, "y": 2.35, "w": 11.5, "h": 3.8,
+     "font_size": 22, "max_lines": 7, "bullet": true, "indent_in": 0.32},
+    {"name": "source", "x": 0.9, "y": 6.25, "w": 8.0, "h": 0.28,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

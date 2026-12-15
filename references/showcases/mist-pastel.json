@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "title": "城市慢生活节品牌提案",
+  "audience": "品牌合作方",
+  "language": "zh",
+  "template_id": "mist-pastel",
+  "slides": [
+    {
+      "index": 1,
+      "type": "cover",
+      "headline": "让城市慢下来",
+      "sub": "城市慢生活节 · 品牌提案",
+      "meta_note": "2027 春季",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 2,
+      "type": "section",
+      "headline": "背景与洞察",
+      "kicker": "01"
+    },
+    {
+      "index": 3,
+      "type": "content",
+      "headline": "周末正在变成体验时间",
+      "points": [
+        "周边微度假订单两年增长 3.1 倍",
+        "25–40 岁人群是慢生活主力",
+        "同质化市集让新鲜感快速衰减"
+      ],
+      "source": "平台消费报告 2026"
+    },
+    {
+      "index": 4,
+      "type": "compare",
+      "headline": "快补位还是慢沉浸",
+      "compare": {
+        "left": {"label": "快节奏补位", "points": ["高频上新", "即时满足", "单次停留短"]},
+        "right": {"label": "慢生活沉浸", "points": ["深度体验", "复访率高", "口碑自然传播"]}
+      },
+      "source": "用户访谈 2026"
+    },
+    {
+      "index": 5,
+      "type": "content",
+      "headline": "我们只做三件事",
+      "points": [
+        "城市慢市集：只招本地独立主理人",
+        "手作工坊：把制作过程变成内容",
+        "日落音乐会：一天只演一场"
+      ],
+      "source": "提案团队"
+    },
+    {
+      "index": 6,
+      "type": "section",
+      "headline": "内容与体验",
+      "kicker": "02"
+    },
+    {
+      "index": 7,
+      "type": "data",
+      "headline": "偏好集中在市集与手作",
+      "visual": {
+        "kind": "bar",
+        "categories": ["市集", "手作", "音乐", "讲座", "露营"],
+        "series": [{"name": "偏好占比", "values": [34, 26, 18, 12, 10]}],
+        "unit": "%"
+      },
+      "source": "问卷样本 1,200 份"
+    },
+    {
+      "index": 8,
+      "type": "data",
+      "headline": "三天活动节奏",
+      "visual": {
+        "kind": "table",
+        "header": ["日期", "主题", "参与方式"],
+        "rows": [
+          ["周五", "开幕夜 · 灯市", "预约入场"],
+          ["周六", "手作工坊", "现场报名"],
+          ["周日", "日落音乐会", "自由入场"]
+        ]
+      },
+      "source": "活动排期 V3"
+    },
+    {
+      "index": 9,
+      "type": "summary",
+      "headline": "先验证一条街，再城市联展",
+      "points": [
+        "单点街区试运营三个月",
+        "以复访率作为核心指标",
+        "跑通后复制到三座城市"
+      ],
+      "source": "提案结论"
+    }
+  ]
+}

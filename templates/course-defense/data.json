@@ -1,0 +1,13 @@
+{
+  "page_type": "data",
+  "decor": [
+    {"kind": "rect", "x": 0.9, "y": 0.72, "w": 0.6, "h": 0.05, "color": "accent"}
+  ],
+  "slots": [
+    {"name": "title", "x": 0.9, "y": 0.95, "w": 11.5, "h": 1.0,
+     "font_size": 30, "max_lines": 2, "bold": true},
+    {"name": "chart", "x": 0.9, "y": 2.15, "w": 11.5, "h": 4.0, "font_size": 12},
+    {"name": "source", "x": 0.9, "y": 6.25, "w": 8.0, "h": 0.28,
+     "font_size": 10, "max_lines": 1, "color": "muted"}
+  ]
+}

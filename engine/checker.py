@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+from .charts import fit_table
+from .content import slot_payload
+from .errors import EngineError
+from .fit import fit_block, fit_text
+from .layout import Slot, Template
+
+
+def _min_size(slot: Slot) -> int:
+    return max(8, min(slot.font_size, round(slot.font_size * 0.6)))
+
+
+def _issue(code: str, message: str, slide: int, slot: str | None, hint: str | None) -> dict:
+    data = {"code": code, "message": message, "slide": slide}
+    if slot:
+        data["slot"] = slot
+    if hint:
+        data["hint"] = hint
+    return data
+
+
+def check_outline(outline: dict, template: Template) -> dict:
+    """Simulate layout without writing a file. Fast path for the outline loop."""
+    errors: list[dict] = []
+    warnings: list[dict] = []
+
+    for slide in outline.get("slides", []):
+        number = int(slide.get("index", 0))
+        layout = template.pages.get(slide.get("type", ""))
+        if layout is None:
+            continue
+
+        for slot in layout.slots.values():
+            kind, payload = slot_payload(slot.name, slide, outline)
+            if kind == "none":
+                continue
+
+            if kind == "text":
+                text = str(payload or "")
+                if not text:
+                    continue
+                fit = fit_text(
+                    text,
+                    slot.w,
+                    slot.h,
+                    slot.font_size,
+                    slot.max_lines,
+                    bold=slot.bold,
+                    min_size=_min_size(slot),
+                    spacing=template.theme.line_spacing,
+                    indent_in=slot.indent_in,
+                )
+                if fit.overflow:
+                    errors.append(_issue(
+                        "SLOT_OVERFLOW",
+                        f"“{slot.name}”放不下：需要 {fit.height_in:.2f}in，可用 {slot.h:.2f}in",
+                        number,
+                        slot.name,
+                        "删减文字，或把这一页拆成两页",
+                    ))
+                elif fit.truncated and slot.name == "title":
+                    errors.append(_issue(
+                        "TITLE_TRUNCATED",
+                        f"标题超过 {slot.max_lines} 行，会被截断",
+                        number,
+                        slot.name,
+                        f"压缩到约 {slot.max_lines * 12} 字以内，或拆页",
+                    ))
+                elif fit.truncated:
+                    warnings.append(_issue(
+                        "SLOT_TRUNCATED",
+                        f"“{slot.name}”过长，会以省略号结尾",
+                        number,
+                        slot.name,
+                        "自动降字号后仍放不下，建议再删几个字",
+                    ))
+
+            elif kind == "block":
+                items = [str(item) for item in (payload or [])]
+                if not items:
+                    continue
+                fit = fit_block(
+                    items,
+                    slot.w,
+                    slot.h,
+                    slot.font_size,
+                    slot.max_lines,
+                    bold=slot.bold,
+                    min_size=_min_size(slot),
+                    spacing=template.theme.line_spacing,
+                    indent_in=slot.indent_in if slot.bullet else 0.0,
+                )
+                if fit.overflow:
+                    errors.append(_issue(
+                        "SLOT_OVERFLOW",
+                        f"“{slot.name}”放不下：需要 {fit.height_in:.2f}in，可用 {slot.h:.2f}in",
+                        number,
+                        slot.name,
+                        "减少要点数量，或把每条压到一行",
+                    ))
+                elif fit.dropped:
+                    errors.append(_issue(
+                        "CONTENT_DROPPED",
+                        f"“{slot.name}”有 {fit.dropped} 条要点放不下",
+                        number,
+                        slot.name,
+                        "删掉或合并后面的要点；不要留下半条内容",
+                    ))
+                elif fit.truncated:
+                    warnings.append(_issue(
+                        "SLOT_TRUNCATED",
+                        f"“{slot.name}”最后一条会被省略号截断",
+                        number,
+                        slot.name,
+                        "缩短最后一条要点",
+                    ))
+
+            elif kind == "table":
+                header = payload.get("header") or []
+                rows = payload.get("rows") or []
+                plan = fit_table(
+                    header,
+                    rows,
+                    slot.w,
+                    slot.h,
+                    spacing=template.theme.line_spacing,
+                )
+                if plan.overflow:
+                    errors.append(_issue(
+                        "TABLE_OVERFLOW",
+                        f"表格放不下：需要 {plan.total_height:.2f}in，可用 {slot.h:.2f}in",
+                        number,
+                        slot.name,
+                        "减少行数，或缩短单元格文字",
+                    ))
+                elif plan.truncated:
+                    warnings.append(_issue(
+                        "TABLE_TRUNCATED",
+                        "表格有单元格被省略号截断",
+                        number,
+                        slot.name,
+                        "把单元格压到两行以内",
+                    ))
+
+    return {"errors": errors, "warnings": warnings}
+
+
+def raise_on_errors(report: dict) -> None:
+    errors = report.get("errors") or []
+    if not errors:
+        return
+    first = errors[0]
+    raise EngineError(
+        first.get("code", "LAYOUT_ERROR"),
+        first.get("message", "版式检查失败"),
+        slide=first.get("slide"),
+        slot=first.get("slot"),
+        hint=first.get("hint"),
+    )

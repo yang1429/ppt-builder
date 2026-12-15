@@ -1,0 +1,8 @@
+{
+  "id": "quarterly-review",
+  "name": "季度经营复盘",
+  "industry": ["制造", "零售", "服务业"],
+  "scene": "季度 / 年度汇报",
+  "page_types": ["cover", "content", "data", "compare", "summary"],
+  "personality": "克制、数据前置、左对齐"
+}

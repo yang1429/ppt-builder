@@ -1,0 +1,154 @@
+# 大纲 JSON Schema（schema_version 1.0）
+
+引擎只接受这一份结构。字段超出约束会返回结构化错误，不会"猜"你的意思。
+
+## 顶层
+
+```json
+{
+  "schema_version": "1.0",
+  "title": "2026 Q3 经营复盘",
+  "audience": "管理层",
+  "language": "zh",
+  "template_id": "quarterly-review",
+  "slides": []
+}
+```
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| schema_version | 是 | 固定 `"1.0"` |
+| title | 是 | ≤ 40 字符 |
+| audience | 否 | 自由文本，渲染在封面/页脚 |
+| language | 否 | 默认 `zh`；其它值只给 warning，版式仍按中文标定 |
+| template_id | 是 | `quarterly-review` / `project-proposal` / `course-defense` |
+| slides | 是 | 1–40 页 |
+
+`index` 由引擎按数组顺序自动写入，不要手写。
+
+## 通用页字段
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| type | 是 | `cover` `content` `data` `compare` `summary` `section`，且必须被模板支持 |
+| headline | 是 | ≤ 24 字符，必须是结论句 |
+| source | data 页必填 | ≤ 60 字符；content/compare/summary 建议填 |
+| visual | 否 | 只有 data 页可以带非 `none` 的 visual |
+| notes | 否 | 演讲备注，≤ 400 字符；渲染进 PPT 备注页，可直接照读 |
+
+### notes（演讲备注）
+
+```json
+{
+  "type": "content",
+  "headline": "增长主要来自华东区新客户",
+  "points": ["华东新增 42 家，占新增总数 58%"],
+  "notes": "这一页先说结论：新增客户里六成来自华东。再看两条支撑：一是华东新增 42 家，二是……"
+}
+```
+
+- 建议 60–150 字的口语讲稿，先讲本页结论，再展开要点；演示者视图可直接照读。
+- 只复述本页内容，不要新增数字、机构或事实。
+- 超过 400 字符返回 `FIELD_TOO_LONG`。
+
+## cover
+
+```json
+{
+  "type": "cover",
+  "headline": "Q3 营收同比增长 18%，毛利率承压",
+  "sub": "2026 年第三季度经营复盘"
+}
+```
+
+- `sub` ≤ 30 字符，可省略。
+- cover 不能有 `points`。
+
+## content / summary
+
+```json
+{
+  "type": "content",
+  "headline": "增长主要来自华东区新客户",
+  "points": ["华东新增 42 家，占新增总数 58%", "客单价同比提升 9%"],
+  "source": "CRM 2026-Q3"
+}
+```
+
+- `points`：2–5 条（summary 同规则），每条 ≤ 28 字符。
+- 一条要点只放一个事实。超过 5 条请拆页。
+
+## data
+
+```json
+{
+  "type": "data",
+  "headline": "华东贡献了六成新增客户",
+  "visual": {
+    "kind": "bar",
+    "categories": ["华东", "华南", "华北", "其他"],
+    "series": [{"name": "新增客户数", "values": [42, 18, 11, 2]}],
+    "unit": "家"
+  },
+  "source": "CRM 2026-Q3"
+}
+```
+
+`visual.kind` 取值：
+
+| kind | 结构 | 约束 |
+|---|---|---|
+| `bar` | categories / series / unit | 2–12 个分类；1–3 组 series；每组 values 长度与 categories 相同 |
+| `line` | 同上 | 同上；适合时间序列 |
+| `pie` | 同上 | 只能 1 组 series，2–6 个分类，不能有负值 |
+| `table` | header / rows | header 2–8 列、每列 ≤ 10 字符；rows 2–10 行，每行长度等于 header |
+
+- `unit` ≤ 8 字符，`%` 会渲染成百分比标签，其它单位拼在数值后面。
+- 表格单元格可以是字符串或数字；数字右对齐并按数值处理，建议 ≤ 20 字符。
+- 最多 12 个分类。超过就会挤；不要试图把 top 10 以外的数据塞进来。
+
+## compare
+
+```json
+{
+  "type": "compare",
+  "headline": "改造后单均成本下降 11%",
+  "compare": {
+    "left": {"label": "现状", "points": ["单均成本 8.6 元", "时效 31 小时"]},
+    "right": {"label": "目标", "points": ["单均成本 7.6 元", "时效 22 小时"]}
+  },
+  "source": "测算模型 v3"
+}
+```
+
+- 左右各 1–4 条，每条 ≤ 28 字符；`label` ≤ 10 字符。
+- 左右条数尽量对齐，读者会自动比较。
+
+## section
+
+```json
+{"type": "section", "headline": "项目背景：履约成本连续两季上升", "kicker": "01"}
+```
+
+- 只有 `project-proposal` 模板支持。
+- `kicker` ≤ 8 字符，通常是 `01` 这类序号。
+
+## 引擎会返回什么
+
+所有命令都输出 JSON：
+
+```json
+{
+  "ok": false,
+  "code": "BAD_POINTS_COUNT",
+  "message": "要点数量为 1 条",
+  "errors": [{"code": "BAD_POINTS_COUNT", "message": "...", "slide": 2, "slot": "points", "hint": "..."}],
+  "warnings": []
+}
+```
+
+- `errors` 非空时 `build` 不生成文件。
+- `warnings` 不阻断构建：截断、缺来源、数字无出处会出现在这里。
+- `qa` 字段是生成后的结构自检结果；`code: "QA_FAILED"` 表示文件已写出但不可交付。
+
+完整字段与文案规则见 `writing-rules.md`。

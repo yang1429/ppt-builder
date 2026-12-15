@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "title": "华东仓配一体化升级方案",
+  "audience": "管理层与投委会",
+  "language": "zh",
+  "template_id": "project-proposal",
+  "slides": [
+    {
+      "index": 1,
+      "type": "cover",
+      "headline": "华东仓配一体化升级方案",
+      "sub": "2026 年立项建议书",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 2,
+      "type": "section",
+      "headline": "项目背景：履约成本连续两季上升",
+      "kicker": "01",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 3,
+      "type": "content",
+      "headline": "现有仓配模式已触及成本上限",
+      "points": [
+        "单均履约成本从 7.2 元升至 8.6 元",
+        "平均时效 31 小时，高于行业 24 小时",
+        "缺货率 4.2%，集中在华东",
+        "仓间调拨占运输成本 27%"
+      ],
+      "source": "运营部 2026-Q3"
+    },
+    {
+      "index": 4,
+      "type": "section",
+      "headline": "方案：一仓两配，分区履约",
+      "kicker": "02",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 5,
+      "type": "content",
+      "headline": "一仓两配可覆盖 82% 的订单",
+      "points": [
+        "华东保留中心仓，新增 2 个前置仓",
+        "按区域拆分干线，减少跨区调拨",
+        "库存共享，缺货时自动调拨"
+      ],
+      "source": "测算模型 v3"
+    },
+    {
+      "index": 6,
+      "type": "compare",
+      "headline": "改造后单均成本下降 11%",
+      "compare": {
+        "left": {
+          "label": "现状",
+          "points": [
+            "单均履约成本 8.6 元",
+            "平均时效 31 小时",
+            "缺货率 4.2%"
+          ]
+        },
+        "right": {
+          "label": "目标",
+          "points": [
+            "单均成本 7.6 元",
+            "平均时效 22 小时",
+            "缺货率 2.5%"
+          ]
+        }
+      },
+      "source": "测算模型 v3"
+    },
+    {
+      "index": 7,
+      "type": "content",
+      "headline": "分两期投入，18 个月回本",
+      "points": [
+        "一期投入 420 万，改造两个前置仓",
+        "二期投入 260 万，复制到华南",
+        "预计 18 个月收回投资"
+      ],
+      "source": "财务测算 2026-10"
+    },
+    {
+      "index": 8,
+      "type": "section",
+      "headline": "计划：三期推进，先试点后复制",
+      "kicker": "03",
+      "visual": {"kind": "none"}
+    },
+    {
+      "index": 9,
+      "type": "content",
+      "headline": "Q4 试点，明年 Q2 全量复制",
+      "points": [
+        "10 月完成选址与租约",
+        "11 月系统联调，12 月试运行",
+        "明年 Q1 复盘，Q2 复制华南"
+      ],
+      "source": "项目组 2026-10"
+    },
+    {
+      "index": 10,
+      "type": "summary",
+      "headline": "建议 Q4 立项，先行试点华东",
+      "points": [
+        "预算 680 万，分两期投入",
+        "Q4 完成华东试点",
+        "明年 Q2 评估后复制"
+      ],
+      "source": "项目组 2026-10"
+    }
+  ]
+}

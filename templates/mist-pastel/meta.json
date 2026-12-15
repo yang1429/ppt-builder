@@ -1,0 +1,8 @@
+{
+  "id": "mist-pastel",
+  "name": "雾彩·淡雅",
+  "industry": ["设计", "文化", "品牌", "生活方式"],
+  "scene": "品牌提案 / 策划案 / 生活方式汇报",
+  "page_types": ["cover", "content", "compare", "data", "summary", "section"],
+  "personality": "低饱和莫兰迪色块、暖白底、雾蓝与珊瑚粉、柔和留白"
+}
