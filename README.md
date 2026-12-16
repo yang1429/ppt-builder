@@ -4,8 +4,8 @@
 面向中文汇报场景，引擎本身不依赖网络、模型 API、服务器或 API Key；
 大纲由宿主 Agent 写，那一步调用模型仍需要联网。
 
-本目录是**完整功能的开源本地版**，免费、不限次。另有一个付费云端版（PPTQoder Cloud），
-卖点不是多出来的生成能力，而是免安装、AI 大纲、扫描件 OCR、网页改稿和持续更新的模板。
+本目录是**完整功能的开源本地版**，免费、不限次，内置 3 套基础模板。另有一个付费云端版（PPTQoder Cloud），
+卖点不是多出来的生成能力，而是免安装、AI 大纲、扫描件 OCR、更多模板和持续新增的模板包。
 
 - 模型只负责写大纲，不写排版代码；
 - 渲染、折行、字号下降、表格/图表由固定 Python 代码完成；
@@ -21,8 +21,8 @@
 | 环境 | Python 3.10+、python-pptx、Pillow | 不用装 Python，Agent 直接调用 |
 | 大纲来源 | 宿主 Agent 用自有模型写 | 平台 AI：关键词、资料、PDF 都能生成 |
 | 扫描版 PDF | 不支持 | 支持 OCR |
-| 模板 | 6 套基础模板，可自行增改 | 后续新增的模板包与主题 |
-| 改稿 | 改大纲 JSON 后重渲染 | 网页逐页预览、在线编辑 |
+| 模板 | 3 套基础模板，可自行增改 | Pro 模板包（现 3 套，持续新增），服务端注入 |
+| 改稿 | 改大纲 JSON 后重渲染 | 提交大纲由服务端重渲染；**不提供在线编辑 PPT** |
 | 适合 | 要掌控、能装环境、可二次开发 | 开箱即用、不想碰环境 |
 
 - 开源版仓库：https://github.com/yang1429/ppt-builder
@@ -108,7 +108,7 @@ scripts/
   validate_pptx.py  零依赖 PPTX 结构检查
   qa_com.py      开发用 PowerPoint 几何验收 + PNG 导出
   calibrate.py   行高常量校准脚本
-templates/       六套模板，纯 JSON
+templates/       三套基础模板，纯 JSON（Pro 模板包由宿主经 PQ_TEMPLATE_DIRS 注入）
 references/      大纲 schema、文案规则、模板目录、示例
 tests/           pytest + 三份端到端 fixture
 ```
@@ -141,7 +141,7 @@ tests/           pytest + 三份端到端 fixture
 python -m pytest tests -q
 ```
 
-覆盖度量、折行、模板几何、字段校验、六套模板的端到端渲染。
+覆盖度量、折行、模板几何、字段校验、三套内置模板（注入 Pro 包后六套）的端到端渲染。
 
 真实渲染验收（可选，需要 PowerPoint）：
 
@@ -169,16 +169,34 @@ compare: title+left_points+right_points；section: title）。
 content 页可选 `image_zone`（x/y/w/h 加 caption_h、gap、points_font_size、points_max_lines）：
 有配图时 points 槽位自动收窄到图区左侧，并按图区声明的字号与行数排版。
 
+### Pro 模板包（宿主注入）
+
+三套进阶模板（`minimal-mono` / `mist-pastel` / `ink-wash`）不在开源包里，由宿主平台
+通过环境变量注入，客户端与开源版的 `templates/` 保持 3 套：
+
+```
+PQ_TEMPLATE_DIRS=D:\path\to\host\templates
+```
+
+- `python scripts/build.py templates` 会列出内置 + 注入目录里的全部模板，按实际返回选 `template_id`；
+- 同 id 模板同时存在时，内置目录优先；
+- 没有注入时用 Pro 模板会返回 `UNKNOWN_TEMPLATE`，`hint` 里列出当前可用模板。
+
 ## 已知边界
 
+- 封面底行（`meta` 槽位）由 `audience` / `presenter` / `date` 三个顶层字段按固定顺序拼成
+  `听众：信息22 · 讲解人：张三 · 时间：2026年12月16日`；`date` 省略时引擎自动取当天日期，
+  `audience` / `presenter` 缺省则整段省略，`时间` 始终保留。
 - 只支持中文排版标定；英文可混排，但版式按中文设计。
 - 配图只在 content 页：`visual.kind="image"`，单页 1 张，PNG/JPEG，按比例放进右侧图区，
   图注 ≤ 40 字，要点自动收窄到左栏；不支持 Logo、图标库、动画、SmartArt。
-  演讲备注页可用（每页 `notes`，≤ 400 字）。
+  演讲备注页可用（每页 `notes`，≤ 400 字）；备注要按 `references/writing-rules.md` 第七节写，
+  引擎只校验长度与“配图在右却写左边的图”这类可检测的硬伤（`NOTES_VISUAL_SIDE` warning），
+  事实与语义是否正确需要人工通读。
 - 不嵌入字体：python-pptx 无此能力，换机器打开可能发生字体替换。
 - 图表为 PowerPoint 原生图表，可编辑；但数据标签位置由 PowerPoint 决定。
 - 不做内容改写：大纲写得空，排版救不回来。
-- 本目录是完整开源版，只包含本地引擎与 6 套基础模板；网页工作台、AI 大纲、
+- 本目录是完整开源版，只包含本地引擎与 3 套基础模板；网页工作台、AI 大纲、
   扫描件 OCR、模板商店等能力不在开源范围，见云端版 `pptqoder-cloud`。
   本地开源版不计费，`--confirm` 只是流程闸门；云端版按成功生成的份数计费。
 
@@ -193,3 +211,10 @@ MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声�
 
 2026-12-16：新增 content 页配图（`visual.kind="image"`），6 套模板补 `image_zone`；
 14 页教材示例（6 图 + 1 表）COM 几何检查 0 违规；`pytest` 80 项通过。
+
+2026-12-16：封面底行拆成 `audience` / `presenter` / `date` 三段拼接（`date` 缺省取当天日期），
+不再把讲解人塞进 `audience`；6 套模板 meta 槽位未动，14 页示例重新生成并通过几何验收。
+
+2026-12-16：开源包收敛为 3 套基础模板（quarterly-review / project-proposal / course-defense），
+`minimal-mono` / `mist-pastel` / `ink-wash` 移到 Pro 模板包，由宿主经 `PQ_TEMPLATE_DIRS` 注入；
+`pytest` 75 项通过（含 Pro 包注入用例）。

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from engine.constants import PAGE_H, PAGE_W
@@ -14,18 +16,26 @@ from engine.layout import (
     load_template,
 )
 
+# 开源版内置三套；其余三套属于 Pro 模板包，只由宿主经 PQ_TEMPLATE_DIRS 注入
 TEMPLATES = (
     "quarterly-review",
     "project-proposal",
     "course-defense",
-    "minimal-mono",
-    "mist-pastel",
-    "ink-wash",
 )
+
+PRO_TEMPLATES = Path(__file__).resolve().parents[2] / "host" / "templates"
 
 
 def test_available_templates():
     assert set(available_templates()) >= set(TEMPLATES)
+
+
+@pytest.mark.skipif(not PRO_TEMPLATES.is_dir(), reason="未检出 Pro 模板包")
+def test_pro_template_pack_injected(monkeypatch):
+    monkeypatch.setenv("PQ_TEMPLATE_DIRS", str(PRO_TEMPLATES))
+    names = set(available_templates())
+    assert set(TEMPLATES) <= names
+    assert {"minimal-mono", "mist-pastel", "ink-wash"} <= names
 
 
 @pytest.mark.parametrize("template_id", TEMPLATES)

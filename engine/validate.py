@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 
 from .constants import (
+    AUDIENCE_MAX,
+    DATE_MAX,
     HEADLINE_MAX,
     IMAGE_CAPTION_MAX,
     IMAGE_EXTENSIONS,
@@ -16,13 +18,13 @@ from .constants import (
     POINT_MAX,
     POINTS_MAX,
     POINTS_MIN,
+    PRESENTER_MAX,
     SCHEMA_VERSION,
     SOURCE_MAX,
     SUB_MAX,
-    TEMPLATES_DIR,
 )
-from .content import image_size, resolve_image_path
-from .layout import available_templates
+from .content import display_date, image_size, resolve_image_path
+from .layout import available_templates, find_template_path
 
 PAGE_TYPES = ("cover", "content", "data", "compare", "summary", "section")
 CHART_KINDS = ("bar", "line", "pie")
@@ -48,10 +50,12 @@ def _issue(code: str, message: str, slide: int | None = None, slot: str | None =
     return data
 
 
-def _template_meta(templates_dir: Path, template_id: str) -> dict | None:
-    path = templates_dir / template_id / "meta.json"
+def _template_meta(templates_dir: Path | None, template_id: str) -> dict | None:
+    path = find_template_path(template_id, templates_dir)
+    if path is None:
+        return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads((path / "meta.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
 
@@ -350,9 +354,9 @@ def validate_outline(
 ) -> dict:
     """Return {"errors": [...], "warnings": [...], "outline": normalized}.
 
-    base_dir 用于解析配图相对路径（通常是大纲文件所在目录）。
+    base_dir 用于解析配图相对路径（通常是大纲文件所在目录）；
+    templates_dir 为空时按内置 templates/ + PQ_TEMPLATE_DIRS 解析模板。
     """
-    templates_dir = templates_dir or TEMPLATES_DIR
     errors: list[dict] = []
     warnings: list[dict] = []
 
@@ -373,6 +377,20 @@ def validate_outline(
         errors.append(_issue("FIELD_TOO_LONG", "title 超过 40 字"))
 
     data["audience"] = _clean(data.get("audience"))
+    if len(data["audience"]) > AUDIENCE_MAX:
+        errors.append(_issue("FIELD_TOO_LONG", f"audience 超过 {AUDIENCE_MAX} 字",
+                             hint="受众只写一行短标签，如“信息22”"))
+
+    data["presenter"] = _clean(data.get("presenter"))
+    if len(data["presenter"]) > PRESENTER_MAX:
+        errors.append(_issue("FIELD_TOO_LONG", f"presenter 超过 {PRESENTER_MAX} 字",
+                             hint="只写讲解人姓名"))
+
+    data["date"] = display_date(data.get("date"))
+    if len(data["date"]) > DATE_MAX:
+        errors.append(_issue("FIELD_TOO_LONG", f"date 超过 {DATE_MAX} 字",
+                             hint="写成 2026年12月16日 这种格式"))
+
     language = _clean(data.get("language")) or "zh"
     data["language"] = language
     if language != "zh":
@@ -436,6 +454,19 @@ def validate_outline(
                                  f"备注 {len(notes)} 字，超过 {NOTES_MAX}",
                                  number, "notes", "精简讲稿，或只保留本页重点"))
         slide["notes"] = notes
+        if notes and (slide.get("visual") or {}).get("kind") == "image":
+            wrong_side = next(
+                (w for w in ("左边的图", "左边这张图", "左侧的图", "左图") if w in notes),
+                "",
+            )
+            if wrong_side:
+                warnings.append(_issue(
+                    "NOTES_VISUAL_SIDE",
+                    f"备注写了“{wrong_side}”，但配图固定在右侧图区",
+                    number,
+                    "notes",
+                    "改成“右边的图 1.x”，或去掉方位词",
+                ))
 
         if page_type == "cover":
             sub = _clean(slide.get("sub"))

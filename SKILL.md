@@ -1,6 +1,6 @@
 ---
 name: pptqoder
-description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Outline-first workflow, six built-in templates, deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; a hosted edition covers no-install, AI-generated outlines and scanned-PDF OCR.
+description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Outline-first workflow, three built-in templates (Pro template packs can be injected by the host), deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; the paid edition adds no-install hosting, AI outlines, scanned-PDF OCR and extra templates.
 version: 1.2.0
 ---
 
@@ -31,6 +31,9 @@ version: 1.2.0
    引擎按比例缩放后放进右侧图区，要点自动收窄到左栏；每页最多 1 张，只支持 PNG/JPEG，建议宽度 ≥ 600px。
    Logo、动画、SmartArt、字体嵌入仍不支持，直接说明并给替代方案（文字版式或后期在 PowerPoint 中手动加）。
    需要演讲讲稿时，给每页写 `notes`（≤ 400 字），会渲染进 PPT 备注页，可直接照读。
+   备注按 `references/writing-rules.md` 第七节写：只复述本页与材料已有的事实、例子照抄原例、
+   图号与方位（左/右/上/下）必须对得上当页版式；引擎只校验长度和“配图在右却写左边的图”这类
+   可检测的硬伤，语义错误要自己通读一遍再交付。
 7. **大纲要过目，文件不交付。** JSON 写到交付目录下的 `.draft/`，不放进交付清单；
    但确认前必须把 `check` 返回的 `outline` 逐页列给用户（标题、要点、图表/表格数据），
    让用户能指出哪页改什么。不要贴原始 JSON。
@@ -38,6 +41,11 @@ version: 1.2.0
    确认信息包含：逐页大纲、页数、模板和告警。开源本地版免费，不要主动提扣次。
    接入宿主平台时再说明“确认后扣 N 次（当前未扣）”，不得说“已消耗 / 已扣除”，也不要把 `cost_if_confirmed` 写成已发生的事实。
    确认环节必须以提问收尾：问用户“先改哪几页”还是“确认生成”，不要用陈述句结束对话。
+9. **封面元信息分三个字段写，不要合并。** 受众写 `audience`，讲解人写 `presenter`，
+   日期写 `date`（可省略，引擎自动取当天）。封面底行由引擎按固定顺序拼成：
+   `听众：信息22 · 讲解人：张三 · 时间：2026年12月16日`。
+   不要把“讲解人 xxx”“时间：…”拼进 `audience`，否则会出现重复前缀；
+   用户口头说“讲解人是 xxx”时，落到 `presenter` 字段，而不是 `audience`。
 
 ## 计费边界
 
@@ -70,8 +78,11 @@ python scripts/build.py templates
 
 ### Step 1 — 选模板与页数
 
-先读 `references/template-catalog.md` 选模板，再决定页数：
+先跑 `python scripts/build.py templates` 拿到当前可用模板列表，再读 `references/template-catalog.md` 选模板：
 
+- 开源版内置 3 套（quarterly-review / project-proposal / course-defense）；宿主若注入了 Pro 模板包
+  （`PQ_TEMPLATE_DIRS`），列表里会多出 minimal-mono / mist-pastel / ink-wash，**按返回的实际列表选**，
+  不要写列表里没有的 `template_id`。
 - 默认 10–14 页；用户给了页数就按用户的。
 - 模板不支持的页型不要写，引擎会拒绝。
 - 只有用户提供了数据才用 data 页。
@@ -79,7 +90,7 @@ python scripts/build.py templates
 ### Step 2 — 写大纲
 
 读 `references/outline-schema.md`（字段约束）与 `references/writing-rules.md`（文案规则），
-写到 `<交付目录>/.draft/<deck-name>.json`（UTF-8，无 BOM）。参考 `references/showcases/` 下的六份完整示例。
+写到 `<交付目录>/.draft/<deck-name>.json`（UTF-8，无 BOM）。参考 `references/showcases/` 下的三份完整示例。
 
 这个 JSON 是中间文件：不要贴原文、不要列入交付物。但确认时要根据它把每页讲给用户听（见 Step 4）。
 
@@ -108,6 +119,7 @@ python scripts/build.py check <path-to-outline.json>
 - `SLOT_TRUNCATED` / `TABLE_TRUNCATED`：会有省略号，建议再删几个字。
 - `NUMBER_WITHOUT_SOURCE`：正文有数字但没写来源，补 `source`。
 - `UNSUPPORTED_LANGUAGE`：当前只按中文排版。
+- `NOTES_VISUAL_SIDE`：备注写了“左边的图”，但配图固定在右侧图区；改成“右边的图 1.x”。
 
 `check` 通过时还会返回：
 
@@ -137,7 +149,8 @@ P5 数据：渠道占比（饼图：堂食 55 / 外卖 27 / 抖音团购 18）
 
 让用户能直接说“第 5 页改成柱状图”“第 3 页删一条”“P4 目标改成 7.5 元”。
 
-列完再报：页数、模板和告警（有 `SLOT_TRUNCATED` / `TABLE_TRUNCATED` 就说明会有省略号）。
+列完再报：页数、模板和告警（有 `SLOT_TRUNCATED` / `TABLE_TRUNCATED` 就说明会有省略号），
+以及封面底行实际渲染成什么（听众 / 讲解人 / 时间三段，日期来自 `date` 或当天）。
 开源本地版免费，不要提扣次；接入宿主平台时再加“确认后扣 N 次（当前未扣）”，不要写成“已消耗 1 次”。
 
 然后**用提问收尾，不要用陈述句结束对话**。至少问清两件事：
@@ -227,7 +240,7 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 
 - `references/outline-schema.md` — 完整字段与约束
 - `references/writing-rules.md` — 标题、要点、数据、图表规则
-- `references/template-catalog.md` — 六套模板的适用场景
+- `references/template-catalog.md` — 三套内置模板与 Pro 模板包的适用场景
 - `references/showcases/*.json` — 可直接跑的完整示例
 - `scripts/build.py` — 唯一入口：`templates` / `check` / `build`
 - `scripts/validate_pptx.py` — 零依赖结构自检（build 自动调用）

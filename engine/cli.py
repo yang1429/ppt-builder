@@ -83,6 +83,8 @@ def outline_preview(data: dict) -> dict:
     return {
         "title": data.get("title", ""),
         "audience": data.get("audience", ""),
+        "presenter": data.get("presenter", ""),
+        "date": data.get("date", ""),
         "slides": pages,
     }
 

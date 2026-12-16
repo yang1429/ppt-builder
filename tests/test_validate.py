@@ -44,6 +44,17 @@ def test_unsupported_page_type(quarterly):
     assert "UNSUPPORTED_PAGE_TYPE" in codes(validate_outline(quarterly))
 
 
+def test_notes_wrong_visual_side_warns(quarterly, tmp_path):
+    from PIL import Image
+
+    Image.new("RGB", (800, 500), "white").save(tmp_path / "fig.png")
+    slide = next(s for s in quarterly["slides"] if s["type"] == "content")
+    slide["visual"] = {"kind": "image", "path": "fig.png", "caption": "图 1.1 示例"}
+    slide["notes"] = "看左边这张图，说明了对应关系。"
+    report = validate_outline(quarterly, base_dir=tmp_path)
+    assert "NOTES_VISUAL_SIDE" in codes(report, "warnings")
+
+
 def test_headline_too_long(quarterly):
     quarterly["slides"][1]["headline"] = "这是一个非常长的标题" * 3
     assert "FIELD_TOO_LONG" in codes(validate_outline(quarterly))

@@ -9,6 +9,8 @@
   "schema_version": "1.0",
   "title": "2026 Q3 经营复盘",
   "audience": "管理层",
+  "presenter": "张三",
+  "date": "2026年12月16日",
   "language": "zh",
   "template_id": "quarterly-review",
   "slides": []
@@ -19,12 +21,26 @@
 |---|---|---|
 | schema_version | 是 | 固定 `"1.0"` |
 | title | 是 | ≤ 40 字符 |
-| audience | 否 | 自由文本，渲染在封面/页脚 |
+| audience | 否 | ≤ 30 字符，只写受众标签，如“信息22”“管理层” |
+| presenter | 否 | ≤ 20 字符，只写讲解人姓名，如“张三” |
+| date | 否 | ≤ 20 字符；省略时引擎自动取**当天**日期，写成 `2026年12月16日` |
 | language | 否 | 默认 `zh`；其它值只给 warning，版式仍按中文标定 |
-| template_id | 是 | `quarterly-review` / `project-proposal` / `course-defense` |
+| template_id | 是 | 内置 `quarterly-review` / `project-proposal` / `course-defense`；宿主注入 Pro 模板包后可用 `minimal-mono` / `mist-pastel` / `ink-wash`，以 `build.py templates` 返回为准 |
 | slides | 是 | 1–40 页 |
 
 `index` 由引擎按数组顺序自动写入，不要手写。
+
+### 封面底行（meta）
+
+cover 模板的 `meta` 槽位由上面三个字段自动拼成一行，顺序固定：
+
+```
+听众：信息22 · 讲解人：张三 · 时间：2026年12月16日
+```
+
+- 不要把“讲解人 xxx”“时间”塞进 `audience`，会出现重复前缀。
+- 缺 `audience` / `presenter` 时对应片段整段省略，`时间` 始终保留。
+- 整行只有一行（`max_lines: 1`），超长会返回 `SLOT_TRUNCATED` warning，把受众或姓名压短。
 
 ## 通用页字段
 

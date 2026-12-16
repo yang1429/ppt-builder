@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from .constants import PAGE_H, PAGE_W
@@ -24,9 +25,26 @@ def display_source(source: str | None) -> str:
     return "来源：" + source
 
 
+def display_date(raw) -> str:
+    """显式给的日期原样使用，缺省取当天，统一成 2026年12月16日 这种写法。"""
+    text = str(raw or "").strip()
+    if text:
+        return text
+    today = date.today()
+    return f"{today.year}年{today.month}月{today.day}日"
+
+
 def display_meta(outline: dict) -> str:
+    """封面底行：听众 → 讲解人 → 时间，三段依次排列，缺省也至少保留时间。"""
+    parts = []
     audience = (outline.get("audience") or "").strip()
-    return f"听众：{audience}" if audience else ""
+    if audience:
+        parts.append(f"听众：{audience}")
+    presenter = (outline.get("presenter") or "").strip()
+    if presenter:
+        parts.append(f"讲解人：{presenter}")
+    parts.append(f"时间：{display_date(outline.get('date'))}")
+    return " · ".join(parts)
 
 
 def display_kicker(slide: dict) -> str:

@@ -32,6 +32,10 @@ POINTS_MIN = 2
 POINTS_MAX = 5
 SOURCE_MAX = 60
 NOTES_MAX = 400
+# 封面底行的听众/讲解人/日期片段，三段用“ · ”拼接后要能放进 6in 的 meta 槽位
+AUDIENCE_MAX = 30
+PRESENTER_MAX = 20
+DATE_MAX = 20
 
 # 配图：content 页右侧图区，图片按比例缩放后居中放置，下方留一行图注
 IMAGE_CAPTION_MAX = 40

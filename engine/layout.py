@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -141,14 +142,46 @@ class Template:
         return list(self.meta.get("page_types") or [])
 
 
-def available_templates(templates_dir: Path = TEMPLATES_DIR) -> list[str]:
-    if not templates_dir.exists():
-        return []
-    return sorted(
-        child.name
-        for child in templates_dir.iterdir()
-        if child.is_dir() and (child / "meta.json").exists()
-    )
+def template_search_dirs(templates_dir: Path | None = None) -> list[Path]:
+    """开源版只扫内置 templates/；Pro 模板包由宿主用 PQ_TEMPLATE_DIRS 注入。
+
+    PQ_TEMPLATE_DIRS 用 os.pathsep 分隔多个目录，前面的优先；同 id 出现在多处时，
+    先命中的那一份生效。
+    """
+    if templates_dir is not None:
+        return [templates_dir]
+    dirs = [TEMPLATES_DIR]
+    for part in os.environ.get("PQ_TEMPLATE_DIRS", "").split(os.pathsep):
+        part = part.strip()
+        if not part:
+            continue
+        extra = Path(part).expanduser()
+        if not extra.is_dir():
+            continue
+        if extra.resolve() not in {item.resolve() for item in dirs}:
+            dirs.append(extra)
+    return dirs
+
+
+def available_templates(templates_dir: Path | None = None) -> list[str]:
+    names: set[str] = set()
+    for folder in template_search_dirs(templates_dir):
+        if not folder.exists():
+            continue
+        names.update(
+            child.name
+            for child in folder.iterdir()
+            if child.is_dir() and (child / "meta.json").exists()
+        )
+    return sorted(names)
+
+
+def find_template_path(template_id: str, templates_dir: Path | None = None) -> Path | None:
+    for folder in template_search_dirs(templates_dir):
+        path = folder / template_id
+        if (path / "meta.json").exists():
+            return path
+    return None
 
 
 def _read_json(path: Path) -> dict:
@@ -347,10 +380,10 @@ def check_template(layout: PageLayout, theme: Theme) -> None:
 
 def load_template(
     template_id: str,
-    templates_dir: Path = TEMPLATES_DIR,
+    templates_dir: Path | None = None,
 ) -> Template:
-    path = templates_dir / template_id
-    if not path.is_dir():
+    path = find_template_path(template_id, templates_dir)
+    if path is None:
         raise EngineError(
             "UNKNOWN_TEMPLATE",
             f"模板不存在: {template_id}",
