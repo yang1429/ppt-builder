@@ -7,6 +7,16 @@
     {"kind": "rect", "x": 1.0, "y": 2.45, "w": 0.05, "h": 3.8, "color": "divider"},
     {"kind": "rect", "x": 12.02, "y": 6.23, "w": 0.3, "h": 0.3, "color": "surface"}
   ],
+  "image_zone": {
+    "x": 7.1,
+    "y": 2.4,
+    "w": 5.4,
+    "h": 3.8,
+    "caption_h": 0.3,
+    "gap": 0.35,
+    "points_font_size": 18,
+    "points_max_lines": 8
+  },
   "slots": [
     {"name": "title", "x": 0.98, "y": 0.86, "w": 10.4, "h": 1.4,
      "font_size": 30, "max_lines": 2, "bold": true},

@@ -8,6 +8,9 @@ from pathlib import Path
 
 from .constants import (
     HEADLINE_MAX,
+    IMAGE_CAPTION_MAX,
+    IMAGE_EXTENSIONS,
+    IMAGE_MIN_WIDTH_PX,
     MAX_SLIDES,
     NOTES_MAX,
     POINT_MAX,
@@ -18,11 +21,12 @@ from .constants import (
     SUB_MAX,
     TEMPLATES_DIR,
 )
+from .content import image_size, resolve_image_path
 from .layout import available_templates
 
 PAGE_TYPES = ("cover", "content", "data", "compare", "summary", "section")
 CHART_KINDS = ("bar", "line", "pie")
-VISUAL_KINDS = ("none",) + CHART_KINDS + ("table",)
+VISUAL_KINDS = ("none",) + CHART_KINDS + ("table", "image")
 _DIGITS = re.compile(r"\d")
 
 
@@ -193,7 +197,49 @@ def _check_chart(visual: dict, number: int, errors: list) -> None:
                 errors.append(_issue("BAD_CHART", "饼图不能包含负值", number, "chart"))
 
 
-def _check_visual(slide: dict, page_type: str, number: int, errors: list) -> None:
+def _check_image(visual: dict, number: int, errors: list, warnings: list,
+                 base_dir: Path | None) -> None:
+    raw = _clean(visual.get("path"))
+    visual["path"] = raw
+    if not raw:
+        errors.append(_issue("MISSING_FIELD", "配图缺少 path", number, "visual",
+                             "写成相对大纲文件的路径，例如 images/fig1-1.png"))
+        return
+
+    path = resolve_image_path(raw, base_dir)
+    if path.suffix.lower() not in IMAGE_EXTENSIONS:
+        errors.append(_issue("BAD_IMAGE", f"不支持的图片格式: {path.suffix or '(无后缀)'}", number,
+                             "visual", "使用 .png / .jpg / .jpeg"))
+        return
+    if not path.exists():
+        errors.append(_issue("IMAGE_NOT_FOUND", f"找不到图片: {raw}", number, "visual",
+                             "路径相对大纲文件所在目录；先确认文件存在"))
+        return
+    try:
+        width, height = image_size(path)
+    except Exception:  # noqa: BLE001 - 任何解码失败都按坏图处理
+        errors.append(_issue("BAD_IMAGE", f"图片无法读取: {raw}", number, "visual",
+                             "换一张能正常打开的 PNG/JPEG"))
+        return
+    if width < IMAGE_MIN_WIDTH_PX:
+        warnings.append(_issue(
+            "IMAGE_LOW_RES",
+            f"图片宽 {width}px，投影时可能发虚",
+            number,
+            "visual",
+            f"建议换成宽度 ≥ {IMAGE_MIN_WIDTH_PX}px 的图",
+        ))
+
+    caption = _clean(visual.get("caption"))
+    if len(caption) > IMAGE_CAPTION_MAX:
+        errors.append(_issue("FIELD_TOO_LONG",
+                             f"图注 {len(caption)} 字，超过 {IMAGE_CAPTION_MAX}",
+                             number, "visual", "图注只写图号和图名"))
+    visual["caption"] = caption
+
+
+def _check_visual(slide: dict, page_type: str, number: int, errors: list, warnings: list,
+                  base_dir: Path | None = None) -> None:
     visual = slide.get("visual")
     if visual is None:
         visual = {"kind": "none"}
@@ -207,7 +253,20 @@ def _check_visual(slide: dict, page_type: str, number: int, errors: list) -> Non
     visual["kind"] = kind
     if kind not in VISUAL_KINDS:
         errors.append(_issue("BAD_ENUM", f"visual.kind 非法: {kind}", number, "visual",
-                             "使用 none / bar / line / pie / table；本版本不支持 image"))
+                             "使用 none / bar / line / pie / table / image"))
+        return
+
+    if kind == "image":
+        if page_type != "content":
+            errors.append(_issue(
+                "VISUAL_NOT_ALLOWED",
+                f"{page_type} 页不能配图，配图只放在 content 页",
+                number,
+                "visual",
+                "把这一页改成 content 页，或删除 visual 字段",
+            ))
+            return
+        _check_image(visual, number, errors, warnings, base_dir)
         return
 
     if page_type != "data" and kind != "none":
@@ -287,8 +346,12 @@ def _check_compare(slide: dict, number: int, errors: list) -> None:
 def validate_outline(
     outline: dict,
     templates_dir: Path | None = None,
+    base_dir: Path | None = None,
 ) -> dict:
-    """Return {"errors": [...], "warnings": [...], "outline": normalized}."""
+    """Return {"errors": [...], "warnings": [...], "outline": normalized}.
+
+    base_dir 用于解析配图相对路径（通常是大纲文件所在目录）。
+    """
     templates_dir = templates_dir or TEMPLATES_DIR
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -392,7 +455,7 @@ def validate_outline(
                 errors.append(_issue("FIELD_TOO_LONG", "kicker 超过 8 字", number, "kicker"))
             slide["kicker"] = kicker
 
-        _check_visual(slide, page_type, number, errors)
+        _check_visual(slide, page_type, number, errors, warnings, base_dir)
         _check_source(slide, page_type, number, errors, warnings)
 
     return {"errors": errors, "warnings": warnings, "outline": data}

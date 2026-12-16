@@ -3,6 +3,16 @@
   "decor": [
     {"kind": "rect", "x": 0.9, "y": 0.72, "w": 0.6, "h": 0.05, "color": "accent"}
   ],
+  "image_zone": {
+    "x": 7.0,
+    "y": 2.35,
+    "w": 5.4,
+    "h": 3.7,
+    "caption_h": 0.3,
+    "gap": 0.35,
+    "points_font_size": 18,
+    "points_max_lines": 8
+  },
   "slots": [
     {"name": "title", "x": 0.9, "y": 0.95, "w": 11.5, "h": 1.0,
      "font_size": 30, "max_lines": 2, "bold": true},

@@ -166,10 +166,15 @@ python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/png
 （cover: title；content: title+points；data: title+chart；summary: title+points；
 compare: title+left_points+right_points；section: title）。
 
+content 页可选 `image_zone`（x/y/w/h 加 caption_h、gap、points_font_size、points_max_lines）：
+有配图时 points 槽位自动收窄到图区左侧，并按图区声明的字号与行数排版。
+
 ## 已知边界
 
 - 只支持中文排版标定；英文可混排，但版式按中文设计。
-- 不支持图片、Logo、图标库、动画、SmartArt；演讲备注页可用（每页 `notes`，≤ 400 字）。
+- 配图只在 content 页：`visual.kind="image"`，单页 1 张，PNG/JPEG，按比例放进右侧图区，
+  图注 ≤ 40 字，要点自动收窄到左栏；不支持 Logo、图标库、动画、SmartArt。
+  演讲备注页可用（每页 `notes`，≤ 400 字）。
 - 不嵌入字体：python-pptx 无此能力，换机器打开可能发生字体替换。
 - 图表为 PowerPoint 原生图表，可编辑；但数据标签位置由 PowerPoint 决定。
 - 不做内容改写：大纲写得空，排版救不回来。
@@ -185,3 +190,6 @@ MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声�
 
 2026-11-24：三套模板共 33 页（13 / 10 / 10），PowerPoint COM 几何检查 0 违规，
 33 页 PNG 全部导出并逐页目检；`pytest` 58 项通过。
+
+2026-12-16：新增 content 页配图（`visual.kind="image"`），6 套模板补 `image_zone`；
+14 页教材示例（6 图 + 1 表）COM 几何检查 0 违规；`pytest` 80 项通过。

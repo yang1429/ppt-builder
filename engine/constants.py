@@ -33,6 +33,11 @@ POINTS_MAX = 5
 SOURCE_MAX = 60
 NOTES_MAX = 400
 
+# 配图：content 页右侧图区，图片按比例缩放后居中放置，下方留一行图注
+IMAGE_CAPTION_MAX = 40
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg")
+IMAGE_MIN_WIDTH_PX = 600
+
 SYSTEM_FONT_CANDIDATES = {
     "regular": [
         ("C:/Windows/Fonts/msyh.ttc", 0, "Microsoft YaHei"),

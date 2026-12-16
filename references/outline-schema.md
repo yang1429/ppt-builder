@@ -33,7 +33,7 @@
 | type | 是 | `cover` `content` `data` `compare` `summary` `section`，且必须被模板支持 |
 | headline | 是 | ≤ 24 字符，必须是结论句 |
 | source | data 页必填 | ≤ 60 字符；content/compare/summary 建议填 |
-| visual | 否 | 只有 data 页可以带非 `none` 的 visual |
+| visual | 否 | data 页放图表/表格；content 页可放配图（`kind: "image"`），其它页不允许 |
 | notes | 否 | 演讲备注，≤ 400 字符；渲染进 PPT 备注页，可直接照读 |
 
 ### notes（演讲备注）
@@ -78,6 +78,33 @@
 - `points`：2–5 条（summary 同规则），每条 ≤ 28 字符。
 - 一条要点只放一个事实。超过 5 条请拆页。
 
+### content 页配图
+
+```json
+{
+  "type": "content",
+  "headline": "数据库系统由四部分组成",
+  "points": ["数据库：提供数据的存储功能", "数据库管理员 DBA：负责全面管理"],
+  "visual": {
+    "kind": "image",
+    "path": "images/fig1-1.png",
+    "caption": "图 1.1 数据库系统（教材第 6 页）"
+  },
+  "source": "教材 1.1.1"
+}
+```
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| kind | 是 | 固定 `"image"` |
+| path | 是 | 相对大纲文件所在目录，或绝对路径；仅 `.png` / `.jpg` / `.jpeg` |
+| caption | 否 | ≤ 40 字符，写图号和图名；没有图注时图片占满图区 |
+
+- 图片按比例缩放后放进右侧图区并居中，正文要点自动收窄到左栏、字号降到模板声明的图片版字号。
+- 每页最多 1 张图；图片宽度 < 600px 会返回 `IMAGE_LOW_RES` 警告，不阻断生成。
+- 模板没有图区时返回 `IMAGE_UNSUPPORTED`；`cover` / `section` / `compare` / `summary` / `data` 页不能配图（`VISUAL_NOT_ALLOWED`）。
+- 需要表格时优先用 data 页的 `table`，不要把表格截图当配图，投影会糊。
+
 ## data
 
 ```json
@@ -102,6 +129,8 @@
 | `line` | 同上 | 同上；适合时间序列 |
 | `pie` | 同上 | 只能 1 组 series，2–6 个分类，不能有负值 |
 | `table` | header / rows | header 2–8 列、每列 ≤ 10 字符；rows 2–10 行，每行长度等于 header |
+
+> `image` 只在 content 页使用，写法见上文「content 页配图」，不能放在 data 页。
 
 - `unit` ≤ 8 字符，`%` 会渲染成百分比标签，其它单位拼在数值后面。
 - 表格单元格可以是字符串或数字；数字右对齐并按数值处理，建议 ≤ 20 字符。

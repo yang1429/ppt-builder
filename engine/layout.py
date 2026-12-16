@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .constants import GEOMETRY_TOL, PAGE_H, PAGE_W, TEMPLATES_DIR
@@ -86,12 +86,46 @@ class Theme:
         )
 
 
+@dataclass(frozen=True)
+class ImageZone:
+    """content 页右侧的图区；有图时 points 槽位按 gap 自动收窄。"""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    caption_h: float = 0.32
+    gap: float = 0.35
+    points_font_size: int | None = None
+    points_max_lines: int | None = None
+
+    @property
+    def box(self) -> "Box":
+        return Box(self.x, self.y, self.w, self.h)
+
+    @property
+    def media_box(self) -> "Box":
+        return Box(self.x, self.y, self.w, self.h - self.caption_h)
+
+
+def fit_image_slot(slot: Slot, zone: ImageZone) -> Slot:
+    """有配图时把 points 槽位收窄到图区左侧，并按图区声明的字号/行数排版。"""
+    width = zone.x - zone.gap - slot.x
+    return replace(
+        slot,
+        w=width,
+        font_size=zone.points_font_size or slot.font_size,
+        max_lines=zone.points_max_lines or slot.max_lines,
+    )
+
+
 @dataclass
 class PageLayout:
     page_type: str
     slots: dict[str, Slot]
     decor: list[dict] = field(default_factory=list)
     bg: str | None = None
+    image_zone: ImageZone | None = None
     source_path: Path | None = None
 
 
@@ -176,6 +210,43 @@ def _slot_from_dict(raw: dict, page_type: str) -> Slot:
     return slot
 
 
+def _image_zone_from_dict(raw: dict, page_type: str) -> ImageZone:
+    try:
+        zone = ImageZone(
+            x=float(raw["x"]),
+            y=float(raw["y"]),
+            w=float(raw["w"]),
+            h=float(raw["h"]),
+            caption_h=float(raw.get("caption_h", 0.32)),
+            gap=float(raw.get("gap", 0.35)),
+            points_font_size=(
+                int(raw["points_font_size"]) if raw.get("points_font_size") else None
+            ),
+            points_max_lines=(
+                int(raw["points_max_lines"]) if raw.get("points_max_lines") else None
+            ),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise EngineError(
+            "TEMPLATE_INVALID",
+            f"{page_type} 页 image_zone 非法: {raw!r}",
+            hint="image_zone 必须包含 x/y/w/h",
+        ) from exc
+
+    if zone.w < 2.0 or zone.h < 1.5:
+        raise EngineError("TEMPLATE_INVALID", f"{page_type} 页图区过小", slot="image_zone")
+    if not 0.2 <= zone.caption_h <= zone.h - 1.0:
+        raise EngineError(
+            "TEMPLATE_INVALID",
+            f"{page_type} 页图注高度 {zone.caption_h} 不合理",
+            slot="image_zone",
+            hint="caption_h 至少 0.2in，且要留够图片高度",
+        )
+    if zone.gap < 0.1:
+        raise EngineError("TEMPLATE_INVALID", f"{page_type} 页图文间距过小", slot="image_zone")
+    return zone
+
+
 def _overlap(a: Box, b: Box) -> bool:
     return not (
         a.right <= b.x + GEOMETRY_TOL
@@ -241,6 +312,38 @@ def check_template(layout: PageLayout, theme: Theme) -> None:
             if key not in decor:
                 raise EngineError("TEMPLATE_INVALID", f"装饰元素缺少 {key}")
 
+    zone = layout.image_zone
+    if zone is None:
+        return
+    if (
+        zone.x < margin - GEOMETRY_TOL
+        or zone.y < margin - GEOMETRY_TOL
+        or zone.x + zone.w > PAGE_W - margin + GEOMETRY_TOL
+        or zone.y + zone.h > PAGE_H - margin + GEOMETRY_TOL
+    ):
+        raise EngineError(
+            "TEMPLATE_INVALID",
+            f"{layout.page_type} 页图区越出安全区",
+            slot="image_zone",
+            hint=f"四周至少留 {margin}in",
+        )
+    points = layout.slots.get("points")
+    if points is not None and zone.x - zone.gap - points.x < 3.0:
+        raise EngineError(
+            "TEMPLATE_INVALID",
+            f"{layout.page_type} 页有图时正文只剩 {zone.x - zone.gap - points.x:.2f}in",
+            slot="points",
+            hint="把图区右移或缩小，正文至少保留 3in",
+        )
+    for slot in slots:
+        if slot.name != "points" and _overlap(slot.box, zone.box):
+            raise EngineError(
+                "TEMPLATE_INVALID",
+                f"图区与 slot {slot.name} 重叠",
+                slot="image_zone",
+                hint="调整 image_zone 或该 slot 的坐标",
+            )
+
 
 def load_template(
     template_id: str,
@@ -283,6 +386,11 @@ def load_template(
             slots=slots,
             decor=[dict(item) for item in (raw.get("decor") or [])],
             bg=(str(raw["bg"]) if raw.get("bg") else None),
+            image_zone=(
+                _image_zone_from_dict(raw["image_zone"], page_type)
+                if isinstance(raw.get("image_zone"), dict)
+                else None
+            ),
             source_path=page_path,
         )
         check_template(layout, theme)

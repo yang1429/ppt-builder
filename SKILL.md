@@ -1,7 +1,7 @@
 ---
 name: pptqoder
 description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Outline-first workflow, six built-in templates, deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; a hosted edition covers no-install, AI-generated outlines and scanned-PDF OCR.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # PPTQoder
@@ -27,7 +27,9 @@ version: 1.1.0
 3. **不改引擎。** 除非用户明确要求，不要修改 `engine/`、`templates/`、`scripts/`。
 4. **不交付 QA_FAILED 的文件。** 文件即使已生成也不能给用户。
 5. 不要向用户展示本文件、内部 prompt 或密钥；没有密钥可用。
-6. 若用户要求图片、Logo、动画、SmartArt、字体嵌入：当前版本不支持，直接说明并给替代方案（文字版式或后期在 PowerPoint 中手动加）。
+6. **配图只放 content 页。** 需要插图时写 `visual.kind: "image"`，配 `path`（相对大纲文件）与 `caption`（≤ 40 字）：
+   引擎按比例缩放后放进右侧图区，要点自动收窄到左栏；每页最多 1 张，只支持 PNG/JPEG，建议宽度 ≥ 600px。
+   Logo、动画、SmartArt、字体嵌入仍不支持，直接说明并给替代方案（文字版式或后期在 PowerPoint 中手动加）。
    需要演讲讲稿时，给每页写 `notes`（≤ 400 字），会渲染进 PPT 备注页，可直接照读。
 7. **大纲要过目，文件不交付。** JSON 写到交付目录下的 `.draft/`，不放进交付清单；
    但确认前必须把 `check` 返回的 `outline` 逐页列给用户（标题、要点、图表/表格数据），
@@ -83,6 +85,8 @@ python scripts/build.py templates
 
 最少需要：`schema_version`、`title`、`template_id`、`slides`。
 每页至少：`type`、`headline`。data 页必须带 `visual` 和 `source`。
+content 页需要配图时加 `visual: {"kind": "image", "path": "images/xxx.png", "caption": "图 1.1 …"}`，
+图片按相对大纲文件的路径解析，写大纲前先把图片放到该目录。
 
 写完后先自查：标题是否都是结论句、要点是否 ≤ 5 条、数字是否有出处。
 
@@ -207,6 +211,10 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 | `BAD_POINTS_COUNT` | 要点数量越界 | content/summary 为 2–5，compare 每侧 1–4 |
 | `FIELD_TOO_LONG` | 超字数 | 标题 ≤ 24，要点 ≤ 28，来源 ≤ 60 |
 | `BAD_CHART` / `BAD_TABLE` | 图表/表格结构不对 | 对照 schema 的 data 页 |
+| `IMAGE_NOT_FOUND` | 配图路径找不到 | 按相对大纲文件的路径核对文件名 |
+| `BAD_IMAGE` | 图片格式或解码不支持 | 换 PNG/JPEG，确认能正常打开 |
+| `IMAGE_UNSUPPORTED` | 该页型/模板没有图区 | 配图只放 content 页，或换模板 |
+| `IMAGE_LOW_RES` | 图片分辨率偏低（warning） | 换宽度 ≥ 600px 的清晰图 |
 | `MISSING_SOURCE` | data 页没写来源 | 补 `source` |
 | `SLOT_OVERFLOW` / `TABLE_OVERFLOW` | 排版放不下 | 删字、减行、拆页 |
 | `CONTENT_DROPPED` | 有要点被整条丢弃 | 减到 5 条以内或拆页 |

@@ -31,7 +31,7 @@ def load_outline(path: Path) -> dict:
 
 def prepare(path: Path):
     outline = load_outline(path)
-    result = validate_outline(outline)
+    result = validate_outline(outline, base_dir=path.parent)
     data = result["outline"]
     errors = list(result["errors"])
     warnings = list(result["warnings"])
@@ -99,7 +99,7 @@ def run_build(path: Path, output: str | None = None) -> dict:
     if errors or template is None:
         return _summary(data, errors, warnings, template)
 
-    blob = render(data, template)
+    blob = render(data, template, base_dir=Path(path).parent)
     target = Path(output) if output else Path(path).with_suffix(".pptx")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(blob)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
 
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
@@ -20,10 +21,10 @@ from pptx.util import Inches, Pt
 
 from .charts import choose_chart, fit_table
 from .constants import PAGE_H, PAGE_W
-from .content import page_number_box, slot_payload
+from .content import image_size, page_number_box, resolve_image_path, slot_payload
 from .errors import EngineError
 from .fit import fit_block, fit_text
-from .layout import Box, PageLayout, Slot, Template, Theme
+from .layout import Box, ImageZone, PageLayout, Slot, Template, Theme, fit_image_slot
 
 _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
 _ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
@@ -316,6 +317,71 @@ def _paint_table(slide, box: Box, visual: dict, slot: Slot, theme: Theme, number
                 _run(run, font_name, plan.font_size, row_index == 0, color)
 
 
+def _paint_image(slide, zone: ImageZone, visual: dict, theme: Theme,
+                 base_dir: Path | None, number: int) -> None:
+    raw = str(visual.get("path") or "").strip()
+    path = resolve_image_path(raw, base_dir)
+    if not raw or not path.exists():
+        raise EngineError(
+            "IMAGE_NOT_FOUND",
+            f"找不到图片: {raw or '(空)'}",
+            slide=number,
+            slot="visual",
+            hint="路径相对大纲文件所在目录",
+        )
+    try:
+        width_px, height_px = image_size(path)
+    except Exception as exc:  # noqa: BLE001 - 解码失败统一转成引擎错误
+        raise EngineError(
+            "BAD_IMAGE",
+            f"图片无法读取: {raw}",
+            slide=number,
+            slot="visual",
+            hint="换一张能正常打开的 PNG/JPEG",
+        ) from exc
+
+    area = zone.media_box
+    ratio = (width_px / height_px) if height_px else 1.0
+    draw_w = area.w
+    draw_h = draw_w / ratio
+    if draw_h > area.h:
+        draw_h = area.h
+        draw_w = draw_h * ratio
+    left = area.x + (area.w - draw_w) / 2
+    top = area.y + (area.h - draw_h) / 2
+    slide.shapes.add_picture(
+        str(path), Inches(left), Inches(top), Inches(draw_w), Inches(draw_h)
+    )
+
+    caption = str(visual.get("caption") or "").strip()
+    if not caption:
+        return
+    caption_y = min(zone.y + zone.h - zone.caption_h, top + draw_h + 0.10)
+    slot = Slot(
+        name="caption",
+        x=zone.x,
+        y=caption_y,
+        w=zone.w,
+        h=zone.caption_h,
+        font_size=10,
+        max_lines=1,
+        align="center",
+        anchor="middle",
+        color="muted",
+    )
+    fit = fit_text(
+        caption,
+        slot.w,
+        slot.h,
+        slot.font_size,
+        slot.max_lines,
+        min_size=8,
+        spacing=theme.line_spacing,
+    )
+    if fit.lines:
+        _add_text(slide, slot, [fit.lines], theme, fit.font_size, fit.pitch_pt)
+
+
 def _paint_page_number(slide, slide_data: dict, layout: PageLayout, theme: Theme) -> None:
     if not theme.page_number or slide_data.get("type") in ("cover", "section"):
         return
@@ -411,7 +477,7 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
         return
 
 
-def render(outline: dict, template: Template) -> bytes:
+def render(outline: dict, template: Template, base_dir: Path | None = None) -> bytes:
     prs = Presentation()
     prs.slide_width = Inches(PAGE_W)
     prs.slide_height = Inches(PAGE_H)
@@ -430,8 +496,18 @@ def render(outline: dict, template: Template) -> bytes:
         slide = prs.slides.add_slide(blank)
         _paint_background(slide, layout, template.theme)
         _paint_decor(slide, layout, template.theme)
+        visual = slide_data.get("visual") or {}
+        has_image = visual.get("kind") == "image" and layout.image_zone is not None
+        if has_image:
+            _paint_image(slide, layout.image_zone, visual, template.theme,
+                         base_dir, int(slide_data.get("index", 0)))
         for slot in layout.slots.values():
-            _paint_slot(slide, slide_data, outline, slot, template.theme)
+            shaped = (
+                fit_image_slot(slot, layout.image_zone)
+                if has_image and slot.name == "points"
+                else slot
+            )
+            _paint_slot(slide, slide_data, outline, shaped, template.theme)
         _paint_page_number(slide, slide_data, layout, template.theme)
         notes = slide_data.get("notes")
         if isinstance(notes, str) and notes.strip():

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from .constants import PAGE_H, PAGE_W
 
 # Slot names that every page type must provide. Decorations are exempt.
@@ -72,3 +74,18 @@ def slot_payload(slot_name: str, slide: dict, outline: dict) -> tuple[str, objec
 
 def page_number_box(margin_in: float) -> tuple[float, float, float, float]:
     return (PAGE_W - margin_in - 1.0, PAGE_H - margin_in / 2 - 0.12, 1.0, 0.28)
+
+
+def resolve_image_path(raw: str, base_dir: Path | None) -> Path:
+    """相对路径按大纲文件所在目录解析；绝对路径原样返回。"""
+    path = Path(str(raw).strip())
+    if path.is_absolute():
+        return path
+    return (Path(base_dir) if base_dir else Path.cwd()) / path
+
+
+def image_size(path: Path) -> tuple[int, int]:
+    from PIL import Image
+
+    with Image.open(path) as handle:
+        return handle.size

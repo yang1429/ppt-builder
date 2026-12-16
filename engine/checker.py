@@ -4,7 +4,7 @@ from .charts import fit_table
 from .content import slot_payload
 from .errors import EngineError
 from .fit import fit_block, fit_text
-from .layout import Slot, Template
+from .layout import Slot, Template, fit_image_slot
 
 
 def _min_size(slot: Slot) -> int:
@@ -31,7 +31,20 @@ def check_outline(outline: dict, template: Template) -> dict:
         if layout is None:
             continue
 
+        has_image = (slide.get("visual") or {}).get("kind") == "image"
+        if has_image and layout.image_zone is None:
+            errors.append(_issue(
+                "IMAGE_UNSUPPORTED",
+                f"模板 {template.meta.get('id')} 的 {layout.page_type} 页没有图区",
+                number,
+                "visual",
+                "换一个支持配图的模板或页型",
+            ))
+            has_image = False
+
         for slot in layout.slots.values():
+            if has_image and slot.name == "points":
+                slot = fit_image_slot(slot, layout.image_zone)
             kind, payload = slot_payload(slot.name, slide, outline)
             if kind == "none":
                 continue
