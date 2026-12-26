@@ -21,7 +21,15 @@ from pptx.util import Inches, Pt
 
 from .charts import choose_chart, fit_table
 from .constants import PAGE_H, PAGE_W
-from .content import image_size, page_number_box, resolve_image_path, slot_payload
+from .content import (
+    image_size,
+    mark_ranges,
+    page_number_box,
+    resolve_image_path,
+    slot_payload,
+    strip_marks,
+    tip_content,
+)
 from .errors import EngineError
 from .fit import fit_block, fit_text
 from .layout import Box, ImageZone, PageLayout, Slot, Template, Theme, fit_image_slot
@@ -29,11 +37,20 @@ from .layout import Box, ImageZone, PageLayout, Slot, Template, Theme, fit_image
 _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
 _ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
 _NUMERIC = re.compile(r"^-?\d+(\.\d+)?%?$")
+_TIP_FALLBACK = {
+    "exam": ("#FFF6E3", "#D9A441"),
+    "warn": ("#FDECEC", "#C0504D"),
+    "idea": ("#EAF2FB", "#3C7DBF"),
+}
 
 
 def _rgb(value: str, theme: Theme) -> RGBColor:
     raw = theme.colors.get(value, value).lstrip("#")
     return RGBColor.from_string(raw.upper())
+
+
+def _color(theme: Theme, name: str, fallback: str) -> RGBColor:
+    return _rgb(name if name in theme.colors else fallback, theme)
 
 
 def _palette(theme: Theme, index: int) -> RGBColor:
@@ -51,6 +68,29 @@ def _rect(slide, box: Box, color: RGBColor):
     shape.fill.solid()
     shape.fill.fore_color.rgb = color
     shape.line.fill.background()
+    shape.shadow.inherit = False
+    return shape
+
+
+def _round_rect(slide, box: Box, fill: RGBColor, line: RGBColor | None = None):
+    shape = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE,
+        Inches(box.x),
+        Inches(box.y),
+        Inches(box.w),
+        Inches(box.h),
+    )
+    try:
+        shape.adjustments[0] = 0.08
+    except (IndexError, ValueError):
+        pass
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = fill
+    if line is None:
+        shape.line.fill.background()
+    else:
+        shape.line.color.rgb = line
+        shape.line.width = Pt(0.75)
     shape.shadow.inherit = False
     return shape
 
@@ -83,13 +123,52 @@ def _set_bullet(paragraph, indent_in: float) -> None:
     p_pr.append(p_pr.makeelement(qn("a:buChar"), {"char": "•"}))
 
 
+def _segments(line) -> list[tuple[str, bool]]:
+    """一行里的文字片段：(文本, 是否强调)。强调来自 **…** 标记。"""
+    if isinstance(line, str):
+        return [(line, False)] if line else []
+    return [(str(text), bool(bold)) for text, bold in line if str(text)]
+
+
+def _emphasised_lines(original: str, lines: list[str]) -> list[list[tuple[str, bool]]]:
+    """把换行结果按原始文本里的 **强调** 区间切回带样式的片段。"""
+    plain, ranges = mark_ranges(original)
+    result: list[list[tuple[str, bool]]] = []
+    cursor = 0
+    for line in lines:
+        if not line:
+            result.append([])
+            continue
+        start = plain.find(line, cursor)
+        if start < 0:
+            result.append([(line, False)])
+            continue
+        end = start + len(line)
+        cursor = end
+        segments: list[tuple[str, bool]] = []
+        position = start
+        for run_start, run_end in ranges:
+            if run_end <= position or run_start >= end:
+                continue
+            if position < run_start:
+                segments.append((plain[position:run_start], False))
+            stop = min(run_end, end)
+            segments.append((plain[max(position, run_start):stop], True))
+            position = stop
+        if position < end:
+            segments.append((plain[position:end], False))
+        result.append(segments or [(line, False)])
+    return result
+
+
 def _add_text(
     slide,
     slot: Slot,
-    paragraphs: list[list[str]],
+    paragraphs: list[list],
     theme: Theme,
     size: int,
     pitch: int,
+    emphasis_color: str | None = None,
 ) -> None:
     box = slot.box
     frame = slide.shapes.add_textbox(Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h))
@@ -105,6 +184,7 @@ def _add_text(
     title_slot = slot.name in ("title", "kicker", "left_label", "right_label")
     font_name = theme.fonts["title"] if title_slot else theme.fonts["body"]
     color = _rgb(slot.color, theme)
+    mark_color = _rgb(emphasis_color, theme) if emphasis_color and not title_slot else None
 
     for index, lines in enumerate(paragraphs):
         paragraph = text_frame.paragraphs[0] if index == 0 else text_frame.add_paragraph()
@@ -117,9 +197,11 @@ def _add_text(
         for line_index, line in enumerate(lines):
             if line_index > 0:
                 paragraph.add_line_break()
-            run = paragraph.add_run()
-            run.text = line
-            _run(run, font_name, size, slot.bold, color)
+            for text, bold in _segments(line):
+                run = paragraph.add_run()
+                run.text = text
+                _run(run, font_name, size, slot.bold or bold,
+                     mark_color if (bold and mark_color is not None) else color)
 
 
 def _paint_background(slide, layout: PageLayout, theme: Theme) -> None:
@@ -130,6 +212,15 @@ def _paint_background(slide, layout: PageLayout, theme: Theme) -> None:
 def _paint_decor(slide, layout: PageLayout, theme: Theme) -> None:
     for item in layout.decor:
         box = Box(float(item["x"]), float(item["y"]), float(item["w"]), float(item["h"]))
+        if str(item.get("kind")) == "card":
+            line = item.get("line")
+            _round_rect(
+                slide,
+                box,
+                _rgb(str(item.get("color", "surface")), theme),
+                _rgb(str(line), theme) if line else None,
+            )
+            continue
         _rect(slide, box, _rgb(str(item.get("color", "divider")), theme))
 
 
@@ -243,6 +334,23 @@ def _is_numeric(value) -> bool:
     return bool(_NUMERIC.match(str(value).strip()))
 
 
+def _cell_border(cell, color: RGBColor, width_pt: float = 0.75) -> None:
+    """四边柔和细线；必须写在填充之前，保证 tcPr 子元素顺序合法。"""
+    tc_pr = cell._tc.get_or_add_tcPr()
+    for tag in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
+        for child in tc_pr.findall(qn(tag)):
+            tc_pr.remove(child)
+    for offset, tag in enumerate(("a:lnL", "a:lnR", "a:lnT", "a:lnB")):
+        line = tc_pr.makeelement(
+            qn(tag),
+            {"w": str(int(Pt(width_pt))), "cap": "flat", "cmpd": "sng", "algn": "ctr"},
+        )
+        solid = line.makeelement(qn("a:solidFill"), {})
+        solid.append(solid.makeelement(qn("a:srgbClr"), {"val": str(color)}))
+        line.append(solid)
+        tc_pr.insert(offset, line)
+
+
 def _paint_table(slide, box: Box, visual: dict, slot: Slot, theme: Theme, number: int) -> None:
     header = visual.get("header") or []
     rows = visual.get("rows") or []
@@ -265,39 +373,53 @@ def _paint_table(slide, box: Box, visual: dict, slot: Slot, theme: Theme, number
 
     count = len(rows) + 1
     cols = len(header)
+    natural = plan.total_height
+    cap = 0.60
+    tallest = max(plan.row_heights) if plan.row_heights else natural
+    scale = max(1.0, min(box.h / natural if natural else 1.0, cap / tallest if tallest else 1.0))
+    heights = [height * scale for height in plan.row_heights]
+    used = sum(heights)
+    top = box.y + max((box.h - used) / 2, 0)
     frame = slide.shapes.add_table(
         count,
         cols,
         Inches(box.x),
-        Inches(box.y),
+        Inches(top),
         Inches(box.w),
-        Inches(min(box.h, plan.total_height)),
+        Inches(used),
     )
     table = frame.table
     table.first_row = True
     table.horz_banding = False
+    for index, height in enumerate(heights):
+        table.rows[index].height = Inches(height)
 
     for index, width in enumerate(plan.col_widths):
         table.columns[index].width = Inches(width)
-    for index, height in enumerate(plan.row_heights):
-        table.rows[index].height = Inches(height)
 
     font_name = theme.fonts["body"]
+    head_fill = _color(theme, "table_head", "primary")
+    head_text = _color(theme, "table_head_text", "bg")
+    zebra = _color(theme, "table_zebra", "surface")
+    body_fill = _rgb("bg", theme)
+    border = _color(theme, "table_line", "divider")
+    lead_color = _color(theme, "table_lead", "primary")
     for row_index, row in enumerate([header] + rows):
         for col_index, cell in enumerate(row):
             cell_obj = table.cell(row_index, col_index)
-            cell_obj.margin_left = Inches(0.08)
-            cell_obj.margin_right = Inches(0.08)
-            cell_obj.margin_top = Inches(0.03)
-            cell_obj.margin_bottom = Inches(0.03)
+            cell_obj.margin_left = Inches(0.09)
+            cell_obj.margin_right = Inches(0.09)
+            cell_obj.margin_top = Inches(0.04)
+            cell_obj.margin_bottom = Inches(0.04)
             cell_obj.vertical_anchor = MSO_ANCHOR.MIDDLE
+            _cell_border(cell_obj, border, 0.9)
             cell_obj.fill.solid()
             if row_index == 0:
-                cell_obj.fill.fore_color.rgb = _rgb("primary", theme)
+                cell_obj.fill.fore_color.rgb = head_fill
             elif row_index % 2 == 1:
-                cell_obj.fill.fore_color.rgb = _rgb("surface", theme)
+                cell_obj.fill.fore_color.rgb = zebra
             else:
-                cell_obj.fill.fore_color.rgb = _rgb("bg", theme)
+                cell_obj.fill.fore_color.rgb = body_fill
 
             frame_text = cell_obj.text_frame
             frame_text.word_wrap = True
@@ -308,7 +430,12 @@ def _paint_table(slide, box: Box, visual: dict, slot: Slot, theme: Theme, number
             numeric = row_index > 0 and _is_numeric(cell)
             paragraph.alignment = PP_ALIGN.RIGHT if numeric else PP_ALIGN.LEFT
 
-            color = _rgb("bg" if row_index == 0 else "text", theme)
+            if row_index == 0:
+                color = head_text
+            elif col_index == 0:
+                color = lead_color
+            else:
+                color = _rgb("text", theme)
             for line_index, line in enumerate(plan.cell_lines[row_index][col_index]):
                 if line_index > 0:
                     paragraph.add_line_break()
@@ -349,6 +476,12 @@ def _paint_image(slide, zone: ImageZone, visual: dict, theme: Theme,
         draw_w = draw_h * ratio
     left = area.x + (area.w - draw_w) / 2
     top = area.y + (area.h - draw_h) / 2
+    _round_rect(
+        slide,
+        Box(area.x - 0.10, area.y - 0.10, area.w + 0.20, area.h + 0.20),
+        _rgb("surface", theme),
+        _color(theme, "cardline", "divider"),
+    )
     slide.shapes.add_picture(
         str(path), Inches(left), Inches(top), Inches(draw_w), Inches(draw_h)
     )
@@ -382,6 +515,59 @@ def _paint_image(slide, zone: ImageZone, visual: dict, theme: Theme,
         _add_text(slide, slot, [fit.lines], theme, fit.font_size, fit.pitch_pt)
 
 
+def _tip_colors(theme: Theme, kind: str) -> tuple[RGBColor, RGBColor]:
+    fallback_bg, fallback_bar = _TIP_FALLBACK.get(kind, _TIP_FALLBACK["exam"])
+    bg_name, bar_name = f"{kind}_bg", f"{kind}_bar"
+    if bg_name in theme.colors and bar_name in theme.colors:
+        return _rgb(bg_name, theme), _rgb(bar_name, theme)
+    return (
+        RGBColor.from_string(fallback_bg.lstrip("#").upper()),
+        RGBColor.from_string(fallback_bar.lstrip("#").upper()),
+    )
+
+
+def _paint_tip(slide, slot: Slot, slide_data: dict, theme: Theme, number: int) -> None:
+    """提示框：圆角色块 + 左侧色条，正文一行；类型决定配色。"""
+    kind, text = tip_content(slide_data)
+    if not text:
+        return
+    fill, bar = _tip_colors(theme, kind)
+    box = slot.box
+    _round_rect(slide, box, fill, bar)
+    _rect(slide, Box(box.x + 0.02, box.y + 0.11, 0.075, max(box.h - 0.22, 0.1)), bar)
+    inner = Slot(
+        name="tip_text",
+        x=box.x + 0.28,
+        y=box.y + 0.04,
+        w=box.w - 0.40,
+        h=box.h - 0.08,
+        font_size=slot.font_size,
+        max_lines=1,
+        color=slot.color,
+        anchor="middle",
+    )
+    fit = fit_text(
+        strip_marks(text),
+        inner.w,
+        inner.h,
+        inner.font_size,
+        1,
+        min_size=max(8, inner.font_size - 4),
+        spacing=theme.line_spacing,
+    )
+    if fit.overflow:
+        raise EngineError(
+            "SLOT_OVERFLOW",
+            f"提示框放不下：需要 {fit.height_in:.2f}in，可用 {inner.h:.2f}in",
+            slide=number,
+            slot="tip",
+            hint="把提示压到一行，或改到备注里",
+        )
+    if fit.lines:
+        _add_text(slide, inner, [_emphasised_lines(text, fit.lines)], theme,
+                  fit.font_size, fit.pitch_pt, emphasis_color="accent")
+
+
 def _paint_page_number(slide, slide_data: dict, layout: PageLayout, theme: Theme) -> None:
     if not theme.page_number or slide_data.get("type") in ("cover", "section"):
         return
@@ -406,19 +592,28 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
     kind, payload = slot_payload(slot.name, slide_data, outline)
     if kind == "none":
         return
+    if kind == "text" and not str(payload or "").strip():
+        return
+    if kind == "block" and not (payload or []):
+        return
 
-    if slot.fill:
+    if slot.fill and slot.name != "tip":
         _rect(slide, slot.box, _rgb(slot.fill, theme))
 
     number = int(slide_data.get("index", 0))
     min_size = max(8, min(slot.font_size, round(slot.font_size * 0.6)))
 
+    if slot.name == "tip" and kind == "text":
+        _paint_tip(slide, slot, slide_data, theme, number)
+        return
+
     if kind == "text":
         text = str(payload or "")
         if not text:
             return
+        plain = strip_marks(text)
         fit = fit_text(
-            text,
+            plain,
             slot.w,
             slot.h,
             slot.font_size,
@@ -437,7 +632,8 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
                 hint="删减文字，或把这一页拆成两页",
             )
         if fit.lines:
-            _add_text(slide, slot, [fit.lines], theme, fit.font_size, fit.pitch_pt)
+            _add_text(slide, slot, [_emphasised_lines(text, fit.lines)], theme,
+                      fit.font_size, fit.pitch_pt, emphasis_color="accent")
         return
 
     if kind == "block":
@@ -445,7 +641,7 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
         if not items:
             return
         fit = fit_block(
-            items,
+            [strip_marks(item) for item in items],
             slot.w,
             slot.h,
             slot.font_size,
@@ -463,7 +659,12 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
                 slot=slot.name,
                 hint="减少要点数量，或把每条压到一行",
             )
-        _add_text(slide, slot, fit.lines or [[""]], theme, fit.font_size, fit.pitch_pt)
+        paragraphs = [
+            _emphasised_lines(original, lines)
+            for original, lines in zip(items, fit.lines)
+        ]
+        _add_text(slide, slot, paragraphs or [[("", False)]], theme,
+                  fit.font_size, fit.pitch_pt, emphasis_color="accent")
         return
 
     if kind == "table":

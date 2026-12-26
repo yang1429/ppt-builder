@@ -8,6 +8,7 @@
 卖点不是多出来的生成能力，而是免安装、AI 大纲、扫描件 OCR、更多模板和持续新增的模板包。
 
 - 模型只负责写大纲，不写排版代码；
+- 写大纲前先过“素材清单 + 简报卡”两道闸门，不让模型凭主题编内容；
 - 渲染、折行、字号下降、表格/图表由固定 Python 代码完成；
 - 生成前先做版式模拟，放不下就返回结构化错误，不会产出半页文字；
 - 生成后自动做结构质检，可选的 PowerPoint COM 验收做真实几何检查。
@@ -65,13 +66,20 @@ python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/quarterly-re
 `build` 会自动调用 `scripts/validate_pptx.py` 做结构自检。
 `build` 不加 `--confirm` 时只返回 `CONFIRM_REQUIRED`，不写任何文件。
 
-## 两段式生成
+## 生成流程
 
+0. **素材与简报**：有资料先跑 `python scripts/gather.py <素材目录> --out <交付目录>/.draft/<name>-sources.json`
+   拿文件清单，宿主读正文后把“要点 → 出处”写进 `.draft/<name>-sources.md`；
+   再把受众、场合、必含模块、页数、风格写成 `.draft/<name>-brief.json` 并请用户确认。
+   没有资料时明说“只能写定性判断”，用户同意后才继续。规则见 `references/brief.md`；
 1. 宿主 Agent 用**自己的模型额度**写大纲，存到 `<交付目录>/.draft/<name>.json`；
 2. `check` 返回逐页可读大纲（`outline`）、页数、模板、`cost_if_confirmed`（当前未扣）和告警；
 3. Agent 把每页标题/要点/图表列给用户，并以提问收尾（先改哪几页 / 是否生成），等明确回答；
 4. `build ... --confirm` 才渲染，交付 PPTX 与 `<name>-png/` 图片文件夹；
 5. `.draft/` 里的 JSON 是中间文件，不交付、不贴原文。
+
+第 0 步的意义：素材决定说得对不对，简报决定讲给谁听，这两件事都发生在大纲之外。
+跳过它直接写大纲，等于模型自己拟需求，后面返工比重写还贵。
 
 `--confirm` 是流程闸门，不是计费器。本目录不联网、不记账、不存密钥。
 
@@ -105,11 +113,12 @@ engine/
   cli.py         check / build / templates 实现
 scripts/
   build.py       SKILL 唯一入口，带确认闸门与 QA
+  gather.py      素材目录扫描，输出文件清单 JSON（不抽正文）
   validate_pptx.py  零依赖 PPTX 结构检查
   qa_com.py      开发用 PowerPoint 几何验收 + PNG 导出
   calibrate.py   行高常量校准脚本
 templates/       三套基础模板，纯 JSON（Pro 模板包由宿主经 PQ_TEMPLATE_DIRS 注入）
-references/      大纲 schema、文案规则、模板目录、示例
+references/      大纲 schema、素材与简报、授课规则、文案规则、模板目录、示例
 tests/           pytest + 三份端到端 fixture
 ```
 
@@ -132,8 +141,17 @@ tests/           pytest + 三份端到端 fixture
 ### 表格
 
 - 列宽按内容权重分配，单元格按可用宽度折行，最多两行。
-- 行高显式写入，避免 PowerPoint 打开后自动撑高导致越界。
+- 行高显式写入，避免 PowerPoint 打开后自动撑高导致越界；行高会在可用区域内放大到 0.6 in 封顶，并整体垂直居中，避免"一条窄表浮在白纸上"。
+- 表头深蓝底白字加粗、隔行浅底、四边 0.9pt 柔和边框（颜色取 `table_head` / `table_zebra` / `table_line`）；首列用主色，方便扫读维度。
 - 单元格超长会被省略号截断并产生 `TABLE_TRUNCATED` warning。
+
+### 视觉重量（v0.2）
+
+- `**关键词**`：正文加粗 + 主题强调色，标题只加粗；标记不计入字数。
+- `tag`：标题栏右侧小标签（考点/高频/易错），≤ 6 字；模板无槽位时给 `TAG_NOT_RENDERED` 警告。
+- `tip`：底部色块提示框，`kind` 取 `exam`/`idea`/`warn` 决定配色，≤ 40 字、一行。
+- 配图自动套白色圆角卡片 + 细边框 + 图注，扫描线稿不再直接贴在底色上。
+- 装饰元素支持 `kind: "card"`（圆角 + 描边），用于 compare 双栏卡片。
 
 ## 测试与验收
 
@@ -196,6 +214,8 @@ PQ_TEMPLATE_DIRS=D:\path\to\host\templates
 - 不嵌入字体：python-pptx 无此能力，换机器打开可能发生字体替换。
 - 图表为 PowerPoint 原生图表，可编辑；但数据标签位置由 PowerPoint 决定。
 - 不做内容改写：大纲写得空，排版救不回来。
+- 素材清单、溯源表、简报卡都是 `.draft/` 里的过程文件，引擎不校验、不渲染；
+  大纲顶层的 `brief` / `sources` 也会被忽略，只用于追溯。
 - 本目录是完整开源版，只包含本地引擎与 3 套基础模板；网页工作台、AI 大纲、
   扫描件 OCR、模板商店等能力不在开源范围，见云端版 `pptqoder-cloud`。
   本地开源版不计费，`--confirm` 只是流程闸门；云端版按成功生成的份数计费。
@@ -218,3 +238,11 @@ MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声�
 2026-12-16：开源包收敛为 3 套基础模板（quarterly-review / project-proposal / course-defense），
 `minimal-mono` / `mist-pastel` / `ink-wash` 移到 Pro 模板包，由宿主经 `PQ_TEMPLATE_DIRS` 注入；
 `pytest` 75 项通过（含 Pro 包注入用例）。
+
+2026-12-20：新增 Step 0.5「素材与简报」闸门（`references/brief.md`）与素材扫描脚本
+`scripts/gather.py`（零新依赖，只描述文件、不抽正文）；大纲顶层可带 `brief` / `sources`
+追溯字段（引擎忽略）；`pytest` 80 项通过。
+
+2026-12-20：新增「提炼不能失真」三条（定义限定词不删、对照表优先 table、图文要素一致）与
+授课课件六条（`references/teaching-deck.md`，`purpose: teaching` 时必读）；
+`pytest` 80 项通过。

@@ -335,11 +335,11 @@ def check_template(layout: PageLayout, theme: Theme) -> None:
                 )
 
     for decor in layout.decor:
-        if decor.get("kind") != "rect":
+        if decor.get("kind") not in ("rect", "card"):
             raise EngineError(
                 "TEMPLATE_INVALID",
                 f"不支持的装饰元素: {decor.get('kind')!r}",
-                hint="当前只支持 kind=rect",
+                hint="当前只支持 kind=rect / card",
             )
         for key in ("x", "y", "w", "h"):
             if key not in decor:

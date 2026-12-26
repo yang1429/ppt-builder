@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from .charts import fit_table
-from .content import slot_payload
+from .content import slot_payload, strip_marks
 from .errors import EngineError
 from .fit import fit_block, fit_text
 from .layout import Slot, Template, fit_image_slot
+
+# tip 槽位在渲染时会内缩留出色条与边距，检查时按同一尺寸量。
+TIP_INSET = 0.40
 
 
 def _min_size(slot: Slot) -> int:
@@ -53,8 +56,27 @@ def check_outline(outline: dict, template: Template) -> dict:
                 text = str(payload or "")
                 if not text:
                     continue
+                if slot.name == "tip":
+                    fit = fit_text(
+                        strip_marks(text),
+                        max(slot.w - TIP_INSET, 0.5),
+                        max(slot.h - 0.08, 0.2),
+                        slot.font_size,
+                        1,
+                        min_size=max(8, slot.font_size - 4),
+                        spacing=template.theme.line_spacing,
+                    )
+                    if fit.overflow:
+                        errors.append(_issue(
+                            "SLOT_OVERFLOW",
+                            f"提示框放不下：需要 {fit.height_in:.2f}in，可用 {slot.h:.2f}in",
+                            number,
+                            "tip",
+                            "把提示压到一行，或改到备注里",
+                        ))
+                    continue
                 fit = fit_text(
-                    text,
+                    strip_marks(text),
                     slot.w,
                     slot.h,
                     slot.font_size,
@@ -90,7 +112,7 @@ def check_outline(outline: dict, template: Template) -> dict:
                     ))
 
             elif kind == "block":
-                items = [str(item) for item in (payload or [])]
+                items = [strip_marks(str(item)) for item in (payload or [])]
                 if not items:
                     continue
                 fit = fit_block(

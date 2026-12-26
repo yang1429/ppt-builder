@@ -1,19 +1,33 @@
 {
   "colors": {
-    "primary": "#2563EB",
-    "accent": "#F59E0B",
-    "text": "#1E293B",
-    "muted": "#64748B",
-    "bg": "#FFFFFF",
-    "surface": "#F3F6FC",
-    "divider": "#E2E8F0"
+    "primary": "#1F3A5F",
+    "accent": "#3C7DBF",
+    "text": "#243244",
+    "muted": "#6B7A8C",
+    "bg": "#F7F8FA",
+    "surface": "#FFFFFF",
+    "divider": "#D5DCE5",
+    "band": "#1F3A5F",
+    "band_text": "#FFFFFF",
+    "cardline": "#C9D4E2",
+    "table_head": "#1F3A5F",
+    "table_head_text": "#FFFFFF",
+    "table_zebra": "#EFF3F8",
+    "table_lead": "#1F3A5F",
+    "table_line": "#C7D2DE",
+    "exam_bg": "#FFF6E3",
+    "exam_bar": "#D9A441",
+    "warn_bg": "#FDECEC",
+    "warn_bar": "#C0504D",
+    "idea_bg": "#EAF2FB",
+    "idea_bar": "#3C7DBF"
   },
-  "palette": ["#2563EB", "#F59E0B", "#93B4F7", "#F7C873", "#94A3B8"],
+  "palette": ["#1F3A5F", "#3C7DBF", "#8FB0CC", "#D9A441", "#94A3B8"],
   "fonts": {
     "title": "Microsoft YaHei",
     "body": "Microsoft YaHei"
   },
-  "margin_in": 0.9,
-  "line_spacing": 1.5,
+  "margin_in": 0.35,
+  "line_spacing": 1.45,
   "page_number": true
 }

@@ -1,0 +1,13 @@
+{
+  "page_type": "section",
+  "bg": "primary",
+  "decor": [
+    {"kind": "rect", "x": 0.9, "y": 2.36, "w": 1.4, "h": 0.06, "color": "accent"}
+  ],
+  "slots": [
+    {"name": "kicker", "x": 0.9, "y": 1.30, "w": 4.0, "h": 1.0,
+     "font_size": 46, "max_lines": 1, "bold": true, "color": "accent", "anchor": "middle"},
+    {"name": "title", "x": 0.9, "y": 2.55, "w": 11.0, "h": 1.7,
+     "font_size": 34, "max_lines": 2, "bold": true, "color": "bg"}
+  ]
+}

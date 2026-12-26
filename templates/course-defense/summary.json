@@ -1,14 +1,18 @@
 {
   "page_type": "summary",
   "decor": [
-    {"kind": "rect", "x": 0.9, "y": 0.72, "w": 0.6, "h": 0.05, "color": "accent"}
+    {"kind": "rect", "x": 0, "y": 0, "w": 13.333, "h": 1.32, "color": "band"},
+    {"kind": "rect", "x": 0, "y": 1.32, "w": 13.333, "h": 0.05, "color": "accent"},
+    {"kind": "rect", "x": 0.9, "y": 0.45, "w": 0.10, "h": 0.42, "color": "band_text"}
   ],
   "slots": [
-    {"name": "title", "x": 0.9, "y": 0.95, "w": 11.5, "h": 1.0,
-     "font_size": 30, "max_lines": 2, "bold": true},
-    {"name": "points", "x": 0.9, "y": 2.35, "w": 11.5, "h": 3.8,
-     "font_size": 22, "max_lines": 7, "bullet": true, "indent_in": 0.32},
-    {"name": "source", "x": 0.9, "y": 6.25, "w": 8.0, "h": 0.28,
+    {"name": "title", "x": 1.18, "y": 0.34, "w": 9.9, "h": 0.78,
+     "font_size": 27, "max_lines": 2, "bold": true, "color": "band_text", "anchor": "middle"},
+    {"name": "points", "x": 0.9, "y": 1.95, "w": 11.5, "h": 3.55,
+     "font_size": 20, "max_lines": 7, "bullet": true, "indent_in": 0.34, "anchor": "middle"},
+    {"name": "tip", "x": 0.9, "y": 5.62, "w": 11.5, "h": 0.62,
+     "font_size": 14, "max_lines": 1, "color": "text", "optional": true},
+    {"name": "source", "x": 0.9, "y": 6.42, "w": 8.0, "h": 0.28,
      "font_size": 10, "max_lines": 1, "color": "muted"}
   ]
 }

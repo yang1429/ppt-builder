@@ -22,8 +22,11 @@ from .constants import (
     SCHEMA_VERSION,
     SOURCE_MAX,
     SUB_MAX,
+    TAG_MAX,
+    TIP_KINDS,
+    TIP_MAX,
 )
-from .content import display_date, image_size, resolve_image_path
+from .content import display_date, image_size, resolve_image_path, strip_marks
 from .layout import available_templates, find_template_path
 
 PAGE_TYPES = ("cover", "content", "data", "compare", "summary", "section")
@@ -77,11 +80,12 @@ def _check_points(slide: dict, number: int, errors: list, slot: str = "points",
     cleaned = []
     for index, point in enumerate(raw):
         text = _clean(point)
-        if not text:
+        visible = strip_marks(text)
+        if not visible:
             errors.append(_issue("EMPTY_FIELD", f"第 {index + 1} 条要点为空", number, slot))
-        elif len(text) > POINT_MAX:
+        elif len(visible) > POINT_MAX:
             errors.append(_issue("FIELD_TOO_LONG",
-                                 f"第 {index + 1} 条要点 {len(text)} 字，超过 {POINT_MAX}",
+                                 f"第 {index + 1} 条要点 {len(visible)} 字，超过 {POINT_MAX}",
                                  number, slot, "改写成短句，或拆成两条"))
         cleaned.append(text)
     slide["points"] = cleaned
@@ -347,6 +351,66 @@ def _check_compare(slide: dict, number: int, errors: list) -> None:
         block["points"] = cleaned
 
 
+def _check_tag_tip(slide: dict, number: int, errors: list, warnings: list,
+                   slot_names: set[str]) -> None:
+    """页眉标签与提示框：都是可选项，模板没有对应槽位时只给警告。"""
+    tag = _clean(slide.get("tag"))
+    if len(strip_marks(tag)) > TAG_MAX:
+        errors.append(_issue("FIELD_TOO_LONG", f"tag 超过 {TAG_MAX} 字", number, "tag",
+                             "标签只写“考点”“易错”“思考”这类短词"))
+    slide["tag"] = tag
+    if tag and slot_names and "tag" not in slot_names:
+        warnings.append(_issue("TAG_NOT_RENDERED", "模板没有 tag 槽位，标签不会显示",
+                               number, "tag", "换一个支持页眉标签的模板，或删掉 tag"))
+
+    tip = slide.get("tip")
+    if tip is None:
+        return
+    if isinstance(tip, str):
+        kind, text = "exam", tip.strip()
+    elif isinstance(tip, dict):
+        kind = _clean(tip.get("kind")) or "exam"
+        text = _clean(tip.get("text"))
+        if kind not in TIP_KINDS:
+            errors.append(_issue("BAD_ENUM", f"tip.kind 非法: {kind}", number, "tip",
+                                 f"使用 {' / '.join(TIP_KINDS)}"))
+            kind = "exam"
+    else:
+        errors.append(_issue("BAD_ENUM", "tip 必须是字符串或 {kind, text} 对象", number, "tip"))
+        return
+
+    visible = strip_marks(text)
+    if not visible:
+        errors.append(_issue("EMPTY_FIELD", "tip 正文为空", number, "tip"))
+        return
+    if len(visible) > TIP_MAX:
+        errors.append(_issue("FIELD_TOO_LONG", f"tip 正文 {len(visible)} 字，超过 {TIP_MAX}",
+                             number, "tip", "提示框只放一句辨析或考点"))
+    slide["tip"] = {"kind": kind, "text": text}
+    if slot_names and "tip" not in slot_names:
+        warnings.append(_issue("TIP_NOT_RENDERED", "模板没有 tip 槽位，提示框不会显示",
+                               number, "tip", "换一个带提示框的模板，或删掉 tip"))
+
+
+def _template_page_slots(template_path: Path | None, page_type: str,
+                         cache: dict[str, set[str]]) -> set[str]:
+    if page_type in cache:
+        return cache[page_type]
+    names: set[str] = set()
+    if template_path is not None:
+        try:
+            raw = json.loads((template_path / f"{page_type}.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raw = {}
+        names = {
+            str(slot.get("name"))
+            for slot in (raw.get("slots") or [])
+            if isinstance(slot, dict) and slot.get("name")
+        }
+    cache[page_type] = names
+    return names
+
+
 def validate_outline(
     outline: dict,
     templates_dir: Path | None = None,
@@ -401,6 +465,8 @@ def validate_outline(
     data["template_id"] = template_id
     available = available_templates(templates_dir)
     meta = None
+    template_path = find_template_path(template_id, templates_dir) if template_id else None
+    slot_cache: dict[str, set[str]] = {}
     if template_id not in available:
         errors.append(_issue("UNKNOWN_TEMPLATE", f"模板不存在: {template_id or '(空)'}",
                              hint=f"可用模板: {', '.join(available) or '无'}"))
@@ -442,9 +508,9 @@ def validate_outline(
         headline = _clean(slide.get("headline"))
         if not headline:
             errors.append(_issue("MISSING_FIELD", "缺少 headline", number, "title"))
-        elif len(headline) > HEADLINE_MAX:
+        elif len(strip_marks(headline)) > HEADLINE_MAX:
             errors.append(_issue("FIELD_TOO_LONG",
-                                 f"标题 {len(headline)} 字，超过 {HEADLINE_MAX}",
+                                 f"标题 {len(strip_marks(headline))} 字，超过 {HEADLINE_MAX}",
                                  number, "title", "标题必须是结论句，删掉修饰语"))
         slide["headline"] = headline
 
@@ -488,5 +554,12 @@ def validate_outline(
 
         _check_visual(slide, page_type, number, errors, warnings, base_dir)
         _check_source(slide, page_type, number, errors, warnings)
+        _check_tag_tip(
+            slide,
+            number,
+            errors,
+            warnings,
+            _template_page_slots(template_path, page_type, slot_cache),
+        )
 
     return {"errors": errors, "warnings": warnings, "outline": data}

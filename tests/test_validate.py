@@ -60,6 +60,25 @@ def test_headline_too_long(quarterly):
     assert "FIELD_TOO_LONG" in codes(validate_outline(quarterly))
 
 
+def test_tag_too_long(quarterly):
+    slide = next(s for s in quarterly["slides"] if s["type"] == "content")
+    slide["tag"] = "这是一个很长的标签"
+    assert "FIELD_TOO_LONG" in codes(validate_outline(quarterly))
+
+
+def test_tip_kind_invalid(quarterly):
+    slide = next(s for s in quarterly["slides"] if s["type"] == "content")
+    slide["tip"] = {"kind": "notice", "text": "一句话辨析"}
+    assert "BAD_ENUM" in codes(validate_outline(quarterly))
+
+
+def test_emphasis_marks_do_not_count_toward_length(quarterly):
+    slide = next(s for s in quarterly["slides"] if s["type"] == "content")
+    slide["points"] = ["**" + "数" * 14 + "**" + "据" * 14]
+    assert "FIELD_TOO_LONG" not in codes(validate_outline(quarterly))
+
+
+
 def test_too_few_points(quarterly):
     quarterly["slides"][1]["points"] = ["只有一条"]
     assert "BAD_POINTS_COUNT" in codes(validate_outline(quarterly))

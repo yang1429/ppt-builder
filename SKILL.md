@@ -1,7 +1,7 @@
 ---
 name: pptqoder
-description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Outline-first workflow, three built-in templates (Pro template packs can be injected by the host), deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; the paid edition adds no-install hosting, AI outlines, scanned-PDF OCR and extra templates.
-version: 1.2.0
+description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Material-first brief gate, outline-first workflow, three built-in templates (Pro template packs can be injected by the host), deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; the paid edition adds no-install hosting, AI outlines, scanned-PDF OCR and extra templates.
+version: 1.4.0
 ---
 
 # PPTQoder
@@ -37,6 +37,13 @@ version: 1.2.0
 7. **大纲要过目，文件不交付。** JSON 写到交付目录下的 `.draft/`，不放进交付清单；
    但确认前必须把 `check` 返回的 `outline` 逐页列给用户（标题、要点、图表/表格数据），
    让用户能指出哪页改什么。不要贴原始 JSON。
+   - **视觉重量**：每页挑 1–2 个考点用 `**关键词**` 包住（正文加粗+主题色）；
+     页底用 `tip` 写一句辨析或边界（≤ 40 字，`kind` 取 `exam`/`idea`/`warn`）。
+     这两条都不许改写事实，只做强调与收敛。
+   - 标题栏右侧的 `tag` 小标签内置模板已停用（白底胶囊在投影上像按钮），
+     只有自定义模板自带 `tag` 槽位时才会渲染。
+   - 60 分钟以上的课，讲完引入插一张 `section` 过渡页；两方对照用 `compare` 两栏，
+     不要写成 8 条纵向圆点。规则细节见 `references/writing-rules.md` 第六·五节。
 8. **先确认后生成。** 未得到用户明确同意（例如“确认，生成”），不得给 `build` 加 `--confirm`。
    确认信息包含：逐页大纲、页数、模板和告警。开源本地版免费，不要主动提扣次。
    接入宿主平台时再说明“确认后扣 N 次（当前未扣）”，不得说“已消耗 / 已扣除”，也不要把 `cost_if_confirmed` 写成已发生的事实。
@@ -46,6 +53,19 @@ version: 1.2.0
    `听众：信息22 · 讲解人：张三 · 时间：2026年12月16日`。
    不要把“讲解人 xxx”“时间：…”拼进 `audience`，否则会出现重复前缀；
    用户口头说“讲解人是 xxx”时，落到 `presenter` 字段，而不是 `audience`。
+10. **素材与简报先行。** 动笔写大纲前必须过 Step 0.5 的两道闸门：素材清单、简报卡。
+    用户给了资料就必须读、必须回报素材清单与缺口；只有主题时不得凭常识扩写，
+    必须声明“无素材降级”并得到同意。简报六要素缺项要问，不许自己填一个像样的答案。
+    规则细节见 `references/brief.md`。
+11. **提问即停，简报不过不准写大纲。** 只要这一轮向用户提问（含选项工具），本轮就结束，
+    不得在同一轮里继续写大纲、跑 `check` 或 `build`。写大纲前，`.draft/<deck>-brief.json`
+    必须 `open_questions` 为空、`confirmed: true`，且 `confirmed_by` 记的是用户原话；
+    `presenter` 为 `xxx` / 待定 / 空时，封面不许渲染占位符，要么问清要么留空。
+    扫描件（无文字层 PDF）可以 OCR，但必须**先报备再等用户点头**，读完还要抽查原文核对。
+12. **提炼不能失真。** 定义的限定词（“大量”“有组织的”“及其应用开发工具”）不许为压字数删掉，
+    28 字装不下就拆条；素材里 2–8 列、2–10 行的对照表必须用 `data.table`，三对象以上不允许用
+    两栏 compare 硬塞；配图页的要点要覆盖图里的全部要素。授课类还要过 `references/teaching-deck.md`
+    的六条（名词带作用、术语铺垫、易错点保留、案例讲代价、授课模板选型、逐页审查）。
 
 ## 计费边界
 
@@ -76,6 +96,45 @@ python scripts/build.py templates
 说明依赖缺失：先告知用户，得到同意后执行 `pip install python-pptx pillow`，不要擅自安装。
 若 `templates` 为空，检查是否在正确的 skill 根目录。
 
+### Step 0.5 — 素材与简报（必须停下来）
+
+详细规则见 `references/brief.md`。两道闸门，任一未过不进 Step 1。
+
+**A. 素材清单**
+
+先判断输入模式：本地目录 / 指定文件 / 仅主题（用户只说了题目）。有目录就先扫描：
+
+```bash
+python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sources.json
+```
+
+返回里 `needs_host_read: true` 的文件（PDF、Excel、扫描件）脚本不做文本抽取，
+**必须你自己读**，读完再补进溯源表。读完后三行回报：素材清单、能支撑哪些页、哪里是缺口。
+
+抽字为 0 的是**扫描件**：先报备再停——说明页数、无文字层、两条路（视觉识读 / 用户给文字稿），
+得到同意后才识读；识读完抽 1 处正文 + 1 处图表标题原样回读核对，再进溯源表。
+不要一边说“这是扫描件”一边继续识读、写大纲。
+
+把“要点 → 出处”写进 `.draft/<deck>-sources.md`（格式见 `references/brief.md`）。
+
+仅主题时走无素材降级：明说“这份 PPT 只能写定性判断，不含具体数字和案例”，
+用提问确认后再继续；确认后页数压到 8–10 页、不写 data 页、大纲 `sources` 留空数组。
+
+**B. 简报卡（六要素）**
+
+`topic` / `audience` / `occasion` / `must_include` / `page_budget` / `style`。
+
+- 缺项要问，不许自己填一个像样的答案——受众猜错，深度全错。
+- 有素材时 `must_include` 由素材目录推候选，回报用户确认。
+- 写到 `.draft/<deck>-brief.json`，并给用户三行摘要：主题与受众、必含模块、风格与模板倾向。
+- 简报里落一个 `purpose`：从 `occasion` 判——讲课/授课/培训写 `teaching`，复盘/汇报写 `report`，
+  立项/提案写 `proposal`。`teaching` 会触发 `references/teaching-deck.md` 的额外要求。
+- 写大纲前，简报必须过准入：`open_questions` 为空、`confirmed: true`、`confirmed_by` 是用户原话。
+  模板选择、配图裁切、姓名这类事也不许代答后继续。`presenter` 是 `xxx` / 待定 / 空时，
+  要么问清要么留空，不得把占位符渲染到封面。
+
+**用户确认简报后才进 Step 1。** 不要跳过这一级直接甩逐页大纲，那是“自拟需求”，返工最贵。
+
 ### Step 1 — 选模板与页数
 
 先跑 `python scripts/build.py templates` 拿到当前可用模板列表，再读 `references/template-catalog.md` 选模板：
@@ -83,23 +142,38 @@ python scripts/build.py templates
 - 开源版内置 3 套（quarterly-review / project-proposal / course-defense）；宿主若注入了 Pro 模板包
   （`PQ_TEMPLATE_DIRS`），列表里会多出 minimal-mono / mist-pastel / ink-wash，**按返回的实际列表选**，
   不要写列表里没有的 `template_id`。
-- 默认 10–14 页；用户给了页数就按用户的。
-- 模板不支持的页型不要写，引擎会拒绝。
+- 默认 10–14 页；页数取简报卡 `page_budget`，用户临时改了页数以新的为准。
+- 模板不支持的页型不要写，引擎会拒绝（`course-defense` 已支持 cover / section / content / compare / data / summary）。
 - 只有用户提供了数据才用 data 页。
 
 ### Step 2 — 写大纲
 
 读 `references/outline-schema.md`（字段约束）与 `references/writing-rules.md`（文案规则），
 写到 `<交付目录>/.draft/<deck-name>.json`（UTF-8，无 BOM）。参考 `references/showcases/` 下的三份完整示例。
+简报 `purpose` 是 `teaching` 时，再读 `references/teaching-deck.md`，按里面的六条写。
 
 这个 JSON 是中间文件：不要贴原文、不要列入交付物。但确认时要根据它把每页讲给用户听（见 Step 4）。
 
 最少需要：`schema_version`、`title`、`template_id`、`slides`。
 每页至少：`type`、`headline`。data 页必须带 `visual` 和 `source`。
+
+再补三个追溯字段（引擎忽略、不渲染，但出问题时是唯一线索）：
+
+- 顶层 `brief`：`{"occasion": "...", "must_include": [...], "style": "..."}`
+- 顶层 `sources`：素材清单，如 `["教材.pdf 第 1.1.1 节"]`；无素材降级时写 `[]`
+- 页级 `source`：数据出处，与顶层 `sources` 不是一回事，不要混用
+
 content 页需要配图时加 `visual: {"kind": "image", "path": "images/xxx.png", "caption": "图 1.1 …"}`，
 图片按相对大纲文件的路径解析，写大纲前先把图片放到该目录。
 
-写完后先自查：标题是否都是结论句、要点是否 ≤ 5 条、数字是否有出处。
+写完后先自查：
+
+- 标题是否都是结论句、要点是否 ≤ 5 条
+- 每个要点能否在 `.draft/<deck>-sources.md` 的溯源表里找到出处；找不到的删掉或改成定性
+- `must_include` 每条是否至少落在一页的标题或要点上
+- 定义类页面有没有为了压字数删掉限定词
+- 素材里的对照表有没有真的用 `data.table`，而不是 bullet 或两栏
+- 配图页的要点是否覆盖了图里出现的全部要素
 
 ### Step 3 — 检查（最多两轮）
 
@@ -129,7 +203,14 @@ python scripts/build.py check <path-to-outline.json>
 
 ### Step 4 — 过目大纲并确认（必须停下来）
 
-先把 `outline` 按页列出，每页给出：标题、全部要点（compare 页给左右两组）、
+先用一行回扣简报，让用户确认“讲给谁、几页”没跑偏：
+
+```
+简报：信息管理专业大二 / 90 分钟 / 14 页 / course-defense
+必含：系统组成→P4、三级模式→P8、数据独立性→素材无此节，已略过
+```
+
+再把 `outline` 按页列出，每页给出：标题、全部要点（compare 页给左右两组）、
 data 页的图表类型与分类/数值、source 摘要。不要只写“3 条要点”，要点要逐条列出来，
 用户才改得动。格式示例：
 
@@ -169,6 +250,9 @@ P5 数据：渠道占比（饼图：堂食 55 / 外卖 27 / 抖音团购 18）
 > 你想先改哪几页，还是直接确认生成？（回复“确认，生成”即开始）
 
 不要用“没问题请回复确认”这类结束语把决定权丢回去，也不要只报页数就停。
+
+提问之后**本轮立即结束**：不要在同一轮里继续改 JSON、跑 `check` 或 `build`。
+用户没回答就往下走，前面的“待确认”就是假动作。
 
 用户要求改内容时，回到 Step 2，改完重新 `check`，重新列大纲再确认。
 用户没说“确认 / 生成 / 扣吧”之前，不要进入 Step 5，也不要用 `--confirm` 试探。
@@ -210,7 +294,8 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 - `<deck-name>-png/`（做了 Step 6 才有；没有就说明缺图片）
 
 向用户返回：PPTX 绝对路径、页数与模板、一句话主线、未验证/占位的数据与未做的检查。
-不要提 `.draft/` 里的文件，不要贴大纲 JSON，除非用户明确要求查看大纲。
+再补一句素材交代：用了哪几份资料、哪些 `must_include` 没有素材支撑、
+是否走了无素材降级。不要提 `.draft/` 里的文件，不要贴大纲 JSON，除非用户明确要求查看大纲。
 
 ## 错误码速查
 
@@ -229,6 +314,7 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 | `IMAGE_UNSUPPORTED` | 该页型/模板没有图区 | 配图只放 content 页，或换模板 |
 | `IMAGE_LOW_RES` | 图片分辨率偏低（warning） | 换宽度 ≥ 600px 的清晰图 |
 | `MISSING_SOURCE` | data 页没写来源 | 补 `source` |
+| `TAG_NOT_RENDERED` / `TIP_NOT_RENDERED` | 模板没有 tag/tip 槽位（warning） | 换模板，或删掉 tag/tip |
 | `SLOT_OVERFLOW` / `TABLE_OVERFLOW` | 排版放不下 | 删字、减行、拆页 |
 | `CONTENT_DROPPED` | 有要点被整条丢弃 | 减到 5 条以内或拆页 |
 | `TITLE_TRUNCATED` | 标题会被截断 | 压到 24 字符内 |
@@ -239,9 +325,12 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 ## 资源
 
 - `references/outline-schema.md` — 完整字段与约束
+- `references/brief.md` — 素材清单与简报卡（Step 0.5）
+- `references/teaching-deck.md` — 授课课件的六条教学要求（`purpose: teaching` 时必读）
 - `references/writing-rules.md` — 标题、要点、数据、图表规则
 - `references/template-catalog.md` — 三套内置模板与 Pro 模板包的适用场景
 - `references/showcases/*.json` — 可直接跑的完整示例
 - `scripts/build.py` — 唯一入口：`templates` / `check` / `build`
+- `scripts/gather.py` — 素材目录扫描，输出文件清单 JSON（不解析正文）
 - `scripts/validate_pptx.py` — 零依赖结构自检（build 自动调用）
 - `scripts/qa_com.py` — 开发用 PowerPoint 几何验收（可选）

@@ -5,6 +5,49 @@ from pathlib import Path
 
 from .constants import PAGE_H, PAGE_W
 
+MARK = "**"
+
+
+def strip_marks(text: str) -> str:
+    """去掉强调标记，用于测量与换行；渲染时再按区间还原。"""
+    return str(text or "").replace(MARK, "")
+
+
+def mark_ranges(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """把 **…** 包住的片段解析成区间，返回（去标记文本，强调区间）。
+
+    未闭合的单个 ** 按普通标记删除，不产生强调区间。
+    """
+    raw = str(text or "")
+    plain: list[str] = []
+    ranges: list[tuple[int, int]] = []
+    start: int | None = None
+    index = 0
+    while index < len(raw):
+        if raw.startswith(MARK, index):
+            if start is None:
+                start = len(plain)
+            else:
+                if len(plain) > start:
+                    ranges.append((start, len(plain)))
+                start = None
+            index += len(MARK)
+            continue
+        plain.append(raw[index])
+        index += 1
+    return "".join(plain), ranges
+
+
+def tip_content(slide: dict) -> tuple[str, str]:
+    """提示框：支持字符串或 {kind, text} 两种写法，返回（类型，正文）。"""
+    tip = slide.get("tip")
+    if isinstance(tip, dict):
+        text = str(tip.get("text") or "").strip()
+        kind = str(tip.get("kind") or "exam").strip().lower()
+        return (kind or "exam"), text
+    return "exam", str(tip or "").strip()
+
+
 # Slot names that every page type must provide. Decorations are exempt.
 REQUIRED_SLOTS = {
     "cover": ("title",),
@@ -87,6 +130,10 @@ def slot_payload(slot_name: str, slide: dict, outline: dict) -> tuple[str, objec
         if visual.get("kind") == "table":
             return "table", visual
         return "chart", visual
+    if slot_name == "tag":
+        return "text", str(slide.get("tag") or "").strip()
+    if slot_name == "tip":
+        return "text", tip_content(slide)[1]
     return "none", None
 
 

@@ -42,6 +42,29 @@ cover 模板的 `meta` 槽位由上面三个字段自动拼成一行，顺序固
 - 缺 `audience` / `presenter` 时对应片段整段省略，`时间` 始终保留。
 - 整行只有一行（`max_lines: 1`），超长会返回 `SLOT_TRUNCATED` warning，把受众或姓名压短。
 
+### 素材与简报（可选，引擎忽略）
+
+```json
+{
+  "brief": {
+    "occasion": "第 1 次课，90 分钟",
+    "purpose": "teaching",
+    "must_include": ["数据库系统的组成", "三级模式两层映像"],
+    "style": "course-defense 浅色"
+  },
+  "sources": ["教材.pdf 第 1.1.1 节", "实验数据.xlsx Sheet1"]
+}
+```
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| brief | 否 | 对象；约定 `occasion` / `purpose` / `must_include` / `style` 四个键，内容自由 |
+| sources | 否 | 字符串数组；素材清单，无素材降级时写 `[]` |
+
+- 引擎不校验、不渲染这两个字段，写错也不报错；但它们是"这份稿子依据什么写的"的唯一线索，不要省。
+- **页级 `source` 是数据出处，顶层 `sources` 是素材清单**，两者不要混用。
+- 生成规则见 `references/brief.md`。
+
 ## 通用页字段
 
 | 字段 | 必填 | 约束 |
@@ -50,7 +73,32 @@ cover 模板的 `meta` 槽位由上面三个字段自动拼成一行，顺序固
 | headline | 是 | ≤ 24 字符，必须是结论句 |
 | source | data 页必填 | ≤ 60 字符；content/compare/summary 建议填 |
 | visual | 否 | data 页放图表/表格；content 页可放配图（`kind: "image"`），其它页不允许 |
+| tag | 否 | ≤ 6 字符；**内置模板已停用**（白底胶囊像按钮），只有自定义模板自带 `tag` 槽位时才渲染 |
+| tip | 否 | 字符串，或 `{"kind": "exam/idea/warn", "text": "…"}`；≤ 40 字符，渲染成底部色块提示框 |
 | notes | 否 | 演讲备注，≤ 400 字符；渲染进 PPT 备注页，可直接照读 |
+
+### 强调标记 `**…**`
+
+`headline`、`points`、`tip` 里可以用 `**` 包住关键词：正文会加粗并换成主题强调色，标题只加粗不变色。
+
+```json
+{
+  "type": "content",
+  "headline": "**整体结构化**是它与文件系统的本质区别",
+  "points": ["**物理独立性**：存储方式改变，程序不用改"],
+  "tip": {"kind": "exam", "text": "独立性靠**二级映像**保证，机制后续展开"}
+}
+```
+
+- 标记不占字数：长度按去掉 `**` 后的可见字符计算。
+- 每页最多强调 3 处，全部加粗等于没有重点。
+- 未闭合的单个 `**` 会被当成普通标记删掉，不产生强调。
+
+### tag / tip 的渲染条件
+
+- 模板的对应页型必须有 `tag` / `tip` 槽位，否则返回 `TAG_NOT_RENDERED` / `TIP_NOT_RENDERED` 警告。
+- `tip.kind`：`exam`（浅黄，考点）、`idea`（浅蓝，思路）、`warn`（浅红，易错辨析）。
+
 
 ### notes（演讲备注）
 
@@ -168,6 +216,7 @@ cover 模板的 `meta` 槽位由上面三个字段自动拼成一行，顺序固
 
 - 左右各 1–4 条，每条 ≤ 28 字符；`label` ≤ 10 字符。
 - 左右条数尽量对齐，读者会自动比较。
+- `course-defense` 支持 compare，两栏各带一张浅色卡片，适合「文件系统 vs 数据库」这类对照。
 
 ## section
 
@@ -175,7 +224,7 @@ cover 模板的 `meta` 槽位由上面三个字段自动拼成一行，顺序固
 {"type": "section", "headline": "项目背景：履约成本连续两季上升", "kicker": "01"}
 ```
 
-- 只有 `project-proposal` 模板支持。
+- `project-proposal` 与 `course-defense` 支持；`course-defense` 的过渡页是深蓝底、大序号，适合 90 分钟长课分节停顿。
 - `kicker` ≤ 8 字符，通常是 `01` 这类序号。
 
 ## 引擎会返回什么

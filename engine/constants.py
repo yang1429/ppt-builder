@@ -42,6 +42,11 @@ IMAGE_CAPTION_MAX = 40
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg")
 IMAGE_MIN_WIDTH_PX = 600
 
+# 页眉标签（考点/易错/思考）与提示框正文
+TAG_MAX = 6
+TIP_MAX = 40
+TIP_KINDS = ("exam", "warn", "idea")
+
 SYSTEM_FONT_CANDIDATES = {
     "regular": [
         ("C:/Windows/Fonts/msyh.ttc", 0, "Microsoft YaHei"),
