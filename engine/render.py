@@ -19,6 +19,7 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from . import icons
 from .charts import choose_chart, fit_table
 from .constants import PAGE_H, PAGE_W
 from .content import (
@@ -30,9 +31,25 @@ from .content import (
     strip_marks,
     tip_content,
 )
+from .elements import (
+    element_inner_box,
+    element_spacing,
+    element_text_fit,
+    resolve_font,
+)
 from .errors import EngineError
 from .fit import fit_block, fit_text
-from .layout import Box, ImageZone, PageLayout, Slot, Template, Theme, fit_image_slot
+from .layout import (
+    Box,
+    ImageZone,
+    PageLayout,
+    Slot,
+    Template,
+    Theme,
+    apply_slide_layout,
+    fit_image_slot,
+    resolve_color_hex,
+)
 
 _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
 _ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
@@ -72,27 +89,47 @@ def _rect(slide, box: Box, color: RGBColor):
     return shape
 
 
-def _round_rect(slide, box: Box, fill: RGBColor, line: RGBColor | None = None):
+def _apply_alpha(shape, alpha: float | None) -> None:
+    """给已设置纯色填充的形状加透明度（0–1）。"""
+    if alpha is None or alpha >= 0.999:
+        return
+    solid = shape.fill._xPr.find(qn("a:solidFill"))
+    if solid is None:
+        return
+    srgb = solid.find(qn("a:srgbClr"))
+    if srgb is None:
+        return
+    for old in srgb.findall(qn("a:alpha")):
+        srgb.remove(old)
+    srgb.append(srgb.makeelement(qn("a:alpha"), {"val": str(int(round(max(alpha, 0.0) * 100000)))}))
+
+
+def _shape_box(slide, box: Box, shape_type, fill: RGBColor,
+               line: RGBColor | None = None, line_width: float = 1.0,
+               alpha: float | None = None, radius: float | None = None):
     shape = slide.shapes.add_shape(
-        MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(box.x),
-        Inches(box.y),
-        Inches(box.w),
-        Inches(box.h),
+        shape_type, Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h)
     )
-    try:
-        shape.adjustments[0] = 0.08
-    except (IndexError, ValueError):
-        pass
+    if radius is not None:
+        try:
+            shape.adjustments[0] = min(0.5, max(0.0, radius / min(box.w, box.h)))
+        except (IndexError, ValueError, ZeroDivisionError):
+            pass
     shape.fill.solid()
     shape.fill.fore_color.rgb = fill
+    _apply_alpha(shape, alpha)
     if line is None:
         shape.line.fill.background()
     else:
         shape.line.color.rgb = line
-        shape.line.width = Pt(0.75)
+        shape.line.width = Pt(line_width)
     shape.shadow.inherit = False
     return shape
+
+
+def _round_rect(slide, box: Box, fill: RGBColor, line: RGBColor | None = None):
+    return _shape_box(slide, box, MSO_SHAPE.ROUNDED_RECTANGLE, fill, line, 0.75,
+                      radius=0.08 * min(box.w, box.h))
 
 
 def _font_cjk(font, name: str) -> None:
@@ -182,7 +219,8 @@ def _add_text(
     text_frame.vertical_anchor = _ANCHOR.get(slot.anchor, MSO_ANCHOR.TOP)
 
     title_slot = slot.name in ("title", "kicker", "left_label", "right_label")
-    font_name = theme.fonts["title"] if title_slot else theme.fonts["body"]
+    default_font = theme.fonts["title"] if title_slot else theme.fonts["body"]
+    font_name = resolve_font(slot.font, theme) if slot.font else default_font
     color = _rgb(slot.color, theme)
     mark_color = _rgb(emphasis_color, theme) if emphasis_color and not title_slot else None
 
@@ -204,15 +242,114 @@ def _add_text(
                      mark_color if (bold and mark_color is not None) else color)
 
 
-def _paint_background(slide, layout: PageLayout, theme: Theme) -> None:
+def _resolve_asset(raw: str, base_dir: Path | None, template_dir: Path | None) -> Path:
+    """图片相对路径：先按大纲目录解析，找不到再按模板目录解析。"""
+    path = Path(str(raw).strip())
+    if path.is_absolute():
+        return path
+    for root in (base_dir, template_dir):
+        if root is not None:
+            candidate = Path(root) / path
+            if candidate.exists():
+                return candidate
+    return (Path(base_dir) if base_dir else Path(template_dir or Path.cwd())) / path
+
+
+def _crop_cover(picture, src_ratio: float, box_ratio: float) -> None:
+    if src_ratio > box_ratio:
+        crop = (1 - box_ratio / src_ratio) / 2
+        picture.crop_left = crop
+        picture.crop_right = crop
+    elif src_ratio < box_ratio:
+        crop = (1 - src_ratio / box_ratio) / 2
+        picture.crop_top = crop
+        picture.crop_bottom = crop
+
+
+def _add_picture_fit(slide, path: Path, box: Box, fit: str):
+    """按 box 放置图片：contain 居中留白，cover 裁切铺满，stretch 拉伸。"""
+    try:
+        width_px, height_px = image_size(path)
+    except Exception as exc:  # noqa: BLE001 - 解码失败统一转成引擎错误
+        raise EngineError("BAD_IMAGE", f"图片无法读取: {path}",
+                          hint="换一张能正常打开的 PNG/JPEG") from exc
+    ratio = (width_px / height_px) if height_px else 1.0
+    if fit == "cover":
+        picture = slide.shapes.add_picture(
+            str(path), Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h)
+        )
+        _crop_cover(picture, ratio, box.w / box.h if box.h else 1.0)
+        return picture
+    if fit == "contain":
+        draw_w = box.w
+        draw_h = draw_w / ratio
+        if draw_h > box.h:
+            draw_h = box.h
+            draw_w = draw_h * ratio
+        left = box.x + (box.w - draw_w) / 2
+        top = box.y + (box.h - draw_h) / 2
+        return slide.shapes.add_picture(
+            str(path), Inches(left), Inches(top), Inches(draw_w), Inches(draw_h)
+        )
+    return slide.shapes.add_picture(
+        str(path), Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h)
+    )
+
+
+def _paint_gradient_background(slide, bg: dict, theme: Theme) -> None:
+    fill = slide.background.fill
+    fill.gradient()
+    grad = fill._xPr.find(qn("a:gradFill"))
+    if grad is None:
+        return
+    gs_lst = grad.find(qn("a:gsLst"))
+    for child in list(gs_lst):
+        gs_lst.remove(child)
+    stops = bg.get("colors") or []
+    count = len(stops)
+    for index, token in enumerate(stops):
+        pos = int(round(index * 100000 / max(count - 1, 1)))
+        gs = gs_lst.makeelement(qn("a:gs"), {"pos": str(pos)})
+        gs.append(gs.makeelement(qn("a:srgbClr"), {"val": resolve_color_hex(token, theme.colors)}))
+        gs_lst.append(gs)
+    lin = grad.find(qn("a:lin"))
+    if lin is None:
+        lin = grad.makeelement(qn("a:lin"), {})
+        grad.append(lin)
+    angle = int(round(float(bg.get("angle", 90)))) % 360
+    lin.set("ang", str(angle * 60000))
+    lin.set("scaled", "0")
+
+
+def _paint_background(slide, page: PageLayout, theme: Theme, template: Template,
+                      base_dir: Path | None, number: int) -> None:
+    bg = page.bg or {"kind": "solid", "color": "bg"}
+    kind = bg.get("kind")
+    if kind == "gradient":
+        _paint_gradient_background(slide, bg, theme)
+        return
+    if kind == "image":
+        path = _resolve_asset(bg["image"], base_dir, template.path)
+        if not path.exists():
+            raise EngineError("IMAGE_NOT_FOUND", f"找不到背景图: {bg['image']}",
+                              slide=number, hint="路径相对大纲文件（或模板目录）解析")
+        _add_picture_fit(slide, path, Box(0, 0, PAGE_W, PAGE_H), "cover")
+        overlay = bg.get("overlay")
+        if overlay:
+            rect = _rect(slide, Box(0, 0, PAGE_W, PAGE_H), _rgb(overlay["color"], theme))
+            _apply_alpha(rect, float(overlay.get("alpha", 0.6)))
+        return
     slide.background.fill.solid()
-    slide.background.fill.fore_color.rgb = _rgb(layout.bg or "bg", theme)
+    slide.background.fill.fore_color.rgb = _rgb(str(bg.get("color") or "bg"), theme)
 
 
-def _paint_decor(slide, layout: PageLayout, theme: Theme) -> None:
-    for item in layout.decor:
+def _paint_decor(slide, page: PageLayout, theme: Theme, template: Template,
+                 base_dir: Path | None, number: int) -> None:
+    template_dir = template.path
+    for item in page.decor:
+        kind = str(item.get("kind") or "")
         box = Box(float(item["x"]), float(item["y"]), float(item["w"]), float(item["h"]))
-        if str(item.get("kind")) == "card":
+        if kind == "card":
             line = item.get("line")
             _round_rect(
                 slide,
@@ -221,7 +358,52 @@ def _paint_decor(slide, layout: PageLayout, theme: Theme) -> None:
                 _rgb(str(line), theme) if line else None,
             )
             continue
-        _rect(slide, box, _rgb(str(item.get("color", "divider")), theme))
+        if kind == "rect":
+            _rect(slide, box, _rgb(str(item.get("color", "divider")), theme))
+            continue
+        if kind == "ellipse":
+            line = item.get("line")
+            _shape_box(slide, box, MSO_SHAPE.OVAL,
+                       _rgb(str(item.get("color", "primary")), theme),
+                       _rgb(str(line), theme) if line else None)
+            continue
+        if kind == "image":
+            path = _resolve_asset(str(item.get("path") or ""), template_dir, None)
+            if not path.exists():
+                raise EngineError("IMAGE_NOT_FOUND", f"模板装饰图找不到: {item.get('path')}",
+                                  slide=number, hint="模板 decor.image 的 path 相对模板目录")
+            _add_picture_fit(slide, path, box, str(item.get("fit") or "contain"))
+            continue
+        if kind == "icon":
+            chip = bool(item.get("chip", True))
+            icons.paint_icon(
+                slide,
+                (box.x, box.y, box.w, box.h),
+                str(item.get("name") or ""),
+                _rgb(str(item.get("color") or ("bg" if chip else "primary")), theme),
+                chip=chip,
+                chip_shape=str(item.get("chip_shape") or "circle"),
+                chip_color=_rgb(str(item.get("chip_color") or "primary"), theme),
+            )
+            continue
+        if kind == "text":
+            spec = {
+                "kind": "text",
+                "x": box.x, "y": box.y, "w": box.w, "h": box.h,
+                "text": str(item.get("text") or ""),
+                "font_size": int(item.get("font_size", 14)),
+                "max_lines": int(item.get("max_lines", 2)),
+                "bold": bool(item.get("bold", False)),
+                "color": str(item.get("color") or "text"),
+                "align": str(item.get("align") or "left"),
+                "anchor": str(item.get("anchor") or "top"),
+                "font": str(item.get("font") or "body"),
+                "line_spacing": item.get("line_spacing"),
+                "bullet": False, "indent_in": 0.0,
+                "fill": None, "radius": 0.0, "fill_alpha": 1.0,
+            }
+            _paint_text_spec(slide, spec, theme, number, "decor")
+            continue
 
 
 def _paint_chart(slide, box: Box, visual: dict, theme: Theme) -> None:
@@ -569,7 +751,8 @@ def _paint_tip(slide, slot: Slot, slide_data: dict, theme: Theme, number: int) -
 
 
 def _paint_page_number(slide, slide_data: dict, layout: PageLayout, theme: Theme) -> None:
-    if not theme.page_number or slide_data.get("type") in ("cover", "section"):
+    if (not theme.page_number or not layout.page_number
+            or slide_data.get("type") in ("cover", "section")):
         return
     x, y, w, h = page_number_box(theme.margin_in)
     frame = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
@@ -602,6 +785,7 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
 
     number = int(slide_data.get("index", 0))
     min_size = max(8, min(slot.font_size, round(slot.font_size * 0.6)))
+    spacing = slot.spacing or theme.line_spacing
 
     if slot.name == "tip" and kind == "text":
         _paint_tip(slide, slot, slide_data, theme, number)
@@ -620,7 +804,7 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
             slot.max_lines,
             bold=slot.bold,
             min_size=min_size,
-            spacing=theme.line_spacing,
+            spacing=spacing,
             indent_in=slot.indent_in,
         )
         if fit.overflow:
@@ -648,7 +832,7 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
             slot.max_lines,
             bold=slot.bold,
             min_size=min_size,
-            spacing=theme.line_spacing,
+            spacing=spacing,
             indent_in=slot.indent_in if slot.bullet else 0.0,
         )
         if fit.overflow:
@@ -678,6 +862,105 @@ def _paint_slot(slide, slide_data: dict, outline: dict, slot: Slot, theme: Theme
         return
 
 
+def _paint_text_spec(slide, spec: dict, theme: Theme, number: int, label: str) -> None:
+    """通用文本块：供大纲自由元素与模板 decor.text 复用。"""
+    box = Box(float(spec["x"]), float(spec["y"]), float(spec["w"]), float(spec["h"]))
+    fill = spec.get("fill")
+    if fill:
+        radius = float(spec.get("radius") or 0.0)
+        shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if radius > 0 else MSO_SHAPE.RECTANGLE
+        _shape_box(slide, box, shape_type, _rgb(str(fill), theme), None, 1.0,
+                   float(spec.get("fill_alpha", 1.0)),
+                   radius=radius if radius > 0 else None)
+    fit = element_text_fit(spec, theme)
+    if fit.truncated or fit.overflow:
+        raise EngineError(
+            "SLOT_OVERFLOW" if label == "decor" else "ELEMENT_OVERFLOW",
+            f"{label} 文字放不下：需要 {fit.height_in:.2f}in 或超过 "
+            f"{spec.get('max_lines', 6)} 行，可用 {spec['h']:.2f}in",
+            slide=number,
+            slot=label,
+            hint="放大文本框、删字、降低 font_size，或调大 max_lines",
+        )
+    inner_x, inner_y, inner_w, inner_h = element_inner_box(spec)
+    slot = Slot(
+        name="element",
+        x=inner_x,
+        y=inner_y,
+        w=inner_w,
+        h=inner_h,
+        font_size=fit.font_size,
+        max_lines=int(spec.get("max_lines") or 6),
+        bold=bool(spec.get("bold")),
+        bullet=bool(spec.get("bullet")),
+        indent_in=float(spec.get("indent_in") or 0.0),
+        align=str(spec.get("align") or "left"),
+        anchor=str(spec.get("anchor") or "top"),
+        color=str(spec.get("color") or "text"),
+        font=str(spec.get("font") or "body"),
+        spacing=element_spacing(spec, theme),
+    )
+    text = str(spec.get("text") or "")
+    if fit.lines:
+        _add_text(slide, slot, [_emphasised_lines(text, fit.lines)], theme,
+                  fit.font_size, fit.pitch_pt, emphasis_color="accent")
+
+
+def _paint_elements(slide, elements: list[dict], theme: Theme, base_dir: Path | None,
+                    number: int) -> None:
+    for index, element in enumerate(elements):
+        kind = str(element.get("kind") or "")
+        label = f"elements[{index}]"
+        box = Box(float(element["x"]), float(element["y"]),
+                  float(element["w"]), float(element["h"]))
+        if kind == "text":
+            _paint_text_spec(slide, element, theme, number, label)
+        elif kind == "rect":
+            radius = float(element.get("radius") or 0.0)
+            shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if radius > 0 else MSO_SHAPE.RECTANGLE
+            line = element.get("line")
+            _shape_box(
+                slide, box, shape_type, _rgb(str(element["fill"]), theme),
+                _rgb(str(line), theme) if line else None,
+                float(element.get("line_width") or 1.0),
+                float(element.get("fill_alpha", 1.0)),
+                radius=radius if radius > 0 else None,
+            )
+        elif kind == "ellipse":
+            line = element.get("line")
+            _shape_box(
+                slide, box, MSO_SHAPE.OVAL, _rgb(str(element["fill"]), theme),
+                _rgb(str(line), theme) if line else None,
+                float(element.get("line_width") or 1.0),
+                float(element.get("fill_alpha", 1.0)),
+            )
+        elif kind == "line":
+            _rect(slide, box, _rgb(str(element.get("color") or "divider"), theme))
+        elif kind == "icon":
+            chip = bool(element.get("chip", True))
+            icons.paint_icon(
+                slide,
+                (box.x, box.y, box.w, box.h),
+                str(element.get("name") or ""),
+                _rgb(str(element.get("color") or ("bg" if chip else "primary")), theme),
+                chip=chip,
+                chip_shape=str(element.get("chip_shape") or "circle"),
+                chip_color=_rgb(str(element.get("chip_color") or "primary"), theme),
+            )
+        elif kind == "image":
+            path = resolve_image_path(str(element.get("path") or ""), base_dir)
+            if not path.exists():
+                raise EngineError(
+                    "IMAGE_NOT_FOUND", f"找不到图片: {element.get('path')}",
+                    slide=number, slot=label, hint="路径相对大纲文件所在目录",
+                )
+            try:
+                _add_picture_fit(slide, path, box, str(element.get("fit") or "contain"))
+            except EngineError as exc:
+                raise EngineError(exc.code, exc.message, slide=number, slot=label,
+                                  hint=exc.hint) from exc
+
+
 def render(outline: dict, template: Template, base_dir: Path | None = None) -> bytes:
     prs = Presentation()
     prs.slide_width = Inches(PAGE_W)
@@ -694,22 +977,25 @@ def render(outline: dict, template: Template, base_dir: Path | None = None) -> b
                 slide=slide_data.get("index"),
                 hint=f"支持: {', '.join(template.page_types)}",
             )
+        page = apply_slide_layout(layout, slide_data)
         slide = prs.slides.add_slide(blank)
-        _paint_background(slide, layout, template.theme)
-        _paint_decor(slide, layout, template.theme)
+        number = int(slide_data.get("index", 0))
+        _paint_background(slide, page, template.theme, template, base_dir, number)
+        _paint_decor(slide, page, template.theme, template, base_dir, number)
         visual = slide_data.get("visual") or {}
-        has_image = visual.get("kind") == "image" and layout.image_zone is not None
+        has_image = visual.get("kind") == "image" and page.image_zone is not None
         if has_image:
-            _paint_image(slide, layout.image_zone, visual, template.theme,
-                         base_dir, int(slide_data.get("index", 0)))
-        for slot in layout.slots.values():
+            _paint_image(slide, page.image_zone, visual, template.theme,
+                         base_dir, number)
+        for slot in page.slots.values():
             shaped = (
-                fit_image_slot(slot, layout.image_zone)
+                fit_image_slot(slot, page.image_zone)
                 if has_image and slot.name == "points"
                 else slot
             )
             _paint_slot(slide, slide_data, outline, shaped, template.theme)
-        _paint_page_number(slide, slide_data, layout, template.theme)
+        _paint_elements(slide, page.elements, template.theme, base_dir, number)
+        _paint_page_number(slide, slide_data, page, template.theme)
         notes = slide_data.get("notes")
         if isinstance(notes, str) and notes.strip():
             slide.notes_slide.notes_text_frame.text = notes.strip()

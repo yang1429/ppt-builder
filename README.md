@@ -11,7 +11,9 @@
 - 写大纲前先过“素材清单 + 简报卡”两道闸门，不让模型凭主题编内容；
 - 渲染、折行、字号下降、表格/图表由固定 Python 代码完成；
 - 生成前先做版式模拟，放不下就返回结构化错误，不会产出半页文字；
-- 生成后自动做结构质检，可选的 PowerPoint COM 验收做真实几何检查。
+- 生成后自动做结构质检，可选的 PowerPoint COM 验收做真实几何检查；
+- 支持页级自由排版 `layout`：渐变/图片背景、19 个内置矢量小图标、插画图、
+  自定义坐标/字号/颜色，全部输出可编辑的原生 PPT 图形。
 
 ## 两个版本怎么选
 
@@ -57,9 +59,9 @@ Windows 上文本度量使用系统 `Microsoft YaHei`；Linux 服务器需要安
 
 ```bash
 python scripts/build.py templates
-python scripts/build.py check tests/fixtures/quarterly-review.json
-python scripts/build.py build tests/fixtures/quarterly-review.json -o out/quarterly-review.pptx --confirm
-python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/quarterly-review-png
+python scripts/build.py check tests/fixtures/清爽蓝白.json
+python scripts/build.py build tests/fixtures/清爽蓝白.json -o out/清爽蓝白.pptx --confirm
+python scripts/qa_com.py out/清爽蓝白.pptx --export-dir out/清爽蓝白-png
 ```
 
 全部命令输出 JSON；非 0 退出码代表 `ok: false`。
@@ -104,8 +106,10 @@ engine/
   constants.py   画布、字数上限、行高常量（唯一事实来源）
   measure.py     CJK 字体解析与真实字宽测量
   fit.py         折行、字号下降、截断、多段块的高度预算
-  layout.py      模板加载、安全区、槽位重叠校验
+  layout.py      模板加载、安全区、槽位重叠校验、背景与槽位覆盖
   content.py     页型与字段的映射（渲染器和检查器共用）
+  icons.py       19 个内置矢量小图标（原生自选图形拼成）
+  elements.py    自由排版元素（text/rect/ellipse/line/icon/image）的校验与适配
   validate.py    大纲 JSON 校验与归一化
   checker.py     不写文件的版式模拟
   charts.py      图表选型、表格列宽/行高/单元格折行
@@ -117,7 +121,8 @@ scripts/
   validate_pptx.py  零依赖 PPTX 结构检查
   qa_com.py      开发用 PowerPoint 几何验收 + PNG 导出
   calibrate.py   行高常量校准脚本
-templates/       三套基础模板，纯 JSON（Pro 模板包由宿主经 PQ_TEMPLATE_DIRS 注入）
+templates/       三套中文基础模板（简约深蓝 / 沉稳炭灰 / 清爽蓝白），纯 JSON（Pro 模板包由宿主经 PQ_TEMPLATE_DIRS 注入）
+previews/        内置模板封面预览图（templates 命令 details[].preview 指向这里）
 references/      大纲 schema、素材与简报、授课规则、文案规则、模板目录、示例
 tests/           pytest + 三份端到端 fixture
 ```
@@ -153,6 +158,19 @@ tests/           pytest + 三份端到端 fixture
 - 配图自动套白色圆角卡片 + 细边框 + 图注，扫描线稿不再直接贴在底色上。
 - 装饰元素支持 `kind: "card"`（圆角 + 描边），用于 compare 双栏卡片。
 
+### 自由排版（v1.5）
+
+不想被模板槽位框住时，在页级写 `layout`（字段与示例见 `references/outline-schema.md`）：
+
+- `bg`：纯色 / 2–4 色线性渐变（`{gradient: {colors, angle}}`）/ 背景图（`{image, overlay}`，cover 裁切）；
+- `decor: false`：关闭模板自带装饰，整页自己设计；`page_number: false` 关闭自带页码；
+  `hide` 隐藏模板槽位；`slots` 覆盖槽位坐标、字号、颜色、字体、行距；
+- `elements`：`text` / `rect` / `ellipse` / `line` / `icon` / `image`，按数组顺序叠放，画布内自由定位；
+- `icon`：19 个内置矢量小图标（`database document gear monitor user book share chart target lightbulb clock check list flag shield star cycle table pin`），
+  由 PowerPoint 原生自选图形拼成，支持圆形/圆角底板（chip），可在 PPT 里直接改色、缩放；
+- 自由元素也走同一套折行/测量：文本放不下先降字号到 60%，仍放不下报 `ELEMENT_OVERFLOW`，不截断；
+- 模板侧 `decor` 同步支持 `ellipse` / `image` / `icon` / `text`（装饰文字、大编号），`bg` 支持渐变与背景图。
+
 ## 测试与验收
 
 ```bash
@@ -164,7 +182,7 @@ python -m pytest tests -q
 真实渲染验收（可选，需要 PowerPoint）：
 
 ```bash
-python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/png
+python scripts/qa_com.py out/清爽蓝白.pptx --export-dir out/png
 ```
 
 检查项：形状是否在页面内、文本是否在形状内（容忍 4pt 字形边距）、导出 PNG 供肉眼检查。
@@ -172,7 +190,7 @@ python scripts/qa_com.py out/quarterly-review.pptx --export-dir out/png
 
 ## 新增模板
 
-复制 `templates/quarterly-review/` 为新目录，然后：
+复制 `templates/清爽蓝白/` 为新目录，然后：
 
 1. 改 `meta.json` 的 `id` / `name` / `page_types`；
 2. 改 `theme.json` 的配色、字体、页边距、行距；
@@ -187,16 +205,20 @@ compare: title+left_points+right_points；section: title）。
 content 页可选 `image_zone`（x/y/w/h 加 caption_h、gap、points_font_size、points_max_lines）：
 有配图时 points 槽位自动收窄到图区左侧，并按图区声明的字号与行数排版。
 
+模板 `bg` 可写纯色、`{"gradient": {"colors": [...], "angle": 90}}` 或
+`{"image": "bg.png", "overlay": {"color": "#FFFFFF", "alpha": 0.6}}`（图片路径相对模板目录）；
+`decor` 支持 `rect` / `card` / `ellipse` / `image` / `icon` / `text`，模板加载时会校验颜色、图标名与图片是否存在。
+
 ### Pro 模板包（宿主注入）
 
-三套进阶模板（`minimal-mono` / `mist-pastel` / `ink-wash`）不在开源包里，由宿主平台
+三套进阶模板（`极简·灰度` / `雾彩·淡雅` / `水墨·留白`）不在开源包里，由宿主平台
 通过环境变量注入，客户端与开源版的 `templates/` 保持 3 套：
 
 ```
 PQ_TEMPLATE_DIRS=D:\path\to\host\templates
 ```
 
-- `python scripts/build.py templates` 会列出内置 + 注入目录里的全部模板，按实际返回选 `template_id`；
+- `python scripts/build.py templates` 会列出内置 + 注入目录里的全部模板，并在 `details` 里返回中文名、适用场景与封面预览图路径（内置模板为 `previews/<id>.png`，Pro 模板为各自模板目录下的 `preview.png`）；选模板前先把预览图展示给用户，按实际返回选 `template_id`；
 - 同 id 模板同时存在时，内置目录优先；
 - 没有注入时用 Pro 模板会返回 `UNKNOWN_TEMPLATE`，`hint` 里列出当前可用模板。
 
@@ -206,8 +228,9 @@ PQ_TEMPLATE_DIRS=D:\path\to\host\templates
   `听众：信息22 · 讲解人：张三 · 时间：2026年12月16日`；`date` 省略时引擎自动取当天日期，
   `audience` / `presenter` 缺省则整段省略，`时间` 始终保留。
 - 只支持中文排版标定；英文可混排，但版式按中文设计。
-- 配图只在 content 页：`visual.kind="image"`，单页 1 张，PNG/JPEG，按比例放进右侧图区，
-  图注 ≤ 40 字，要点自动收窄到左栏；不支持 Logo、图标库、动画、SmartArt。
+- 正文配图只在 content 页：`visual.kind="image"`，单页 1 张，PNG/JPEG，按比例放进右侧图区，
+  图注 ≤ 40 字，要点自动收窄到左栏；另有页级 `layout` 支持渐变/图片背景、内置矢量图标库、
+  插画图与自由排版。仍不支持动画、SmartArt、字体嵌入、SVG 与外部图标字体。
   演讲备注页可用（每页 `notes`，≤ 400 字）；备注要按 `references/writing-rules.md` 第七节写，
   引擎只校验长度与“配图在右却写左边的图”这类可检测的硬伤（`NOTES_VISUAL_SIDE` warning），
   事实与语义是否正确需要人工通读。
@@ -235,8 +258,8 @@ MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声�
 2026-12-16：封面底行拆成 `audience` / `presenter` / `date` 三段拼接（`date` 缺省取当天日期），
 不再把讲解人塞进 `audience`；6 套模板 meta 槽位未动，14 页示例重新生成并通过几何验收。
 
-2026-12-16：开源包收敛为 3 套基础模板（quarterly-review / project-proposal / course-defense），
-`minimal-mono` / `mist-pastel` / `ink-wash` 移到 Pro 模板包，由宿主经 `PQ_TEMPLATE_DIRS` 注入；
+2026-12-16：开源包收敛为 3 套基础模板（清爽蓝白 / 沉稳炭灰 / 简约深蓝），
+`极简·灰度` / `雾彩·淡雅` / `水墨·留白` 移到 Pro 模板包，由宿主经 `PQ_TEMPLATE_DIRS` 注入；
 `pytest` 75 项通过（含 Pro 包注入用例）。
 
 2026-12-20：新增 Step 0.5「素材与简报」闸门（`references/brief.md`）与素材扫描脚本
@@ -246,3 +269,7 @@ MIT，见 [LICENSE](LICENSE)。可商用、修改和再分发，保留版权声�
 2026-12-20：新增「提炼不能失真」三条（定义限定词不删、对照表优先 table、图文要素一致）与
 授课课件六条（`references/teaching-deck.md`，`purpose: teaching` 时必读）；
 `pytest` 80 项通过。
+
+2026-12-26：新增页级自由排版 `layout`（渐变/图片背景、19 个内置矢量图标、插画图、
+自定义坐标/字号/颜色、隐藏模板装饰）与模板 `decor` 的 `ellipse`/`image`/`icon`/`text`；
+3 页渐变+图标+插画示例经 PowerPoint COM 导出，几何检查 0 违规；`pytest` 104 项通过。

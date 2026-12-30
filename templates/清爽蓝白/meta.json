@@ -1,0 +1,18 @@
+{
+  "id": "清爽蓝白",
+  "name": "清爽蓝白",
+  "industry": [
+    "制造",
+    "零售",
+    "服务业"
+  ],
+  "scene": "数据汇报、复盘、分析等演示",
+  "page_types": [
+    "cover",
+    "content",
+    "data",
+    "compare",
+    "summary"
+  ],
+  "personality": "白底、蓝金强调、左对齐、数据前置"
+}

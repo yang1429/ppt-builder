@@ -1,0 +1,111 @@
+{
+  "page_type": "compare",
+  "decor": [
+    {
+      "kind": "rect",
+      "x": 0.0,
+      "y": 0.0,
+      "w": 13.333,
+      "h": 0.06,
+      "color": "primary"
+    },
+    {
+      "kind": "rect",
+      "x": 0.6,
+      "y": 0.65,
+      "w": 0.06,
+      "h": 0.62,
+      "color": "primary"
+    },
+    {
+      "kind": "rect",
+      "x": 0.5,
+      "y": 1.8,
+      "w": 5.85,
+      "h": 4.0,
+      "color": "surface"
+    },
+    {
+      "kind": "rect",
+      "x": 6.98,
+      "y": 1.8,
+      "w": 5.85,
+      "h": 4.0,
+      "color": "surface"
+    },
+    {
+      "kind": "rect",
+      "x": 6.64,
+      "y": 1.95,
+      "w": 0.015,
+      "h": 3.7,
+      "color": "divider"
+    }
+  ],
+  "slots": [
+    {
+      "name": "title",
+      "x": 0.78,
+      "y": 0.65,
+      "w": 11.95,
+      "h": 0.9,
+      "font_size": 28,
+      "max_lines": 2,
+      "bold": true
+    },
+    {
+      "name": "left_label",
+      "x": 0.75,
+      "y": 1.95,
+      "w": 5.4,
+      "h": 0.45,
+      "font_size": 18,
+      "max_lines": 1,
+      "bold": true,
+      "color": "primary"
+    },
+    {
+      "name": "left_points",
+      "x": 0.75,
+      "y": 2.5,
+      "w": 5.4,
+      "h": 3.2,
+      "font_size": 16,
+      "max_lines": 5,
+      "bullet": true,
+      "indent_in": 0.25
+    },
+    {
+      "name": "right_label",
+      "x": 7.23,
+      "y": 1.95,
+      "w": 5.4,
+      "h": 0.45,
+      "font_size": 18,
+      "max_lines": 1,
+      "bold": true,
+      "color": "accent"
+    },
+    {
+      "name": "right_points",
+      "x": 7.23,
+      "y": 2.5,
+      "w": 5.4,
+      "h": 3.2,
+      "font_size": 16,
+      "max_lines": 5,
+      "bullet": true,
+      "indent_in": 0.25
+    },
+    {
+      "name": "source",
+      "x": 0.6,
+      "y": 6.55,
+      "w": 8.0,
+      "h": 0.28,
+      "font_size": 10,
+      "max_lines": 1,
+      "color": "muted"
+    }
+  ]
+}

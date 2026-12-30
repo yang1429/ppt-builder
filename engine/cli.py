@@ -64,6 +64,45 @@ def _summary(data: dict, errors: list, warnings: list, template=None, **extra) -
 _PREVIEW_KEYS = ("sub", "kicker", "points", "compare", "visual", "source")
 
 
+def _layout_preview(layout) -> dict | None:
+    if not isinstance(layout, dict) or not layout:
+        return None
+    preview: dict = {}
+    bg = layout.get("bg")
+    if isinstance(bg, str):
+        preview["bg"] = bg
+    elif isinstance(bg, dict):
+        if bg.get("kind") == "gradient":
+            preview["bg"] = "渐变：" + " → ".join(bg.get("colors") or [])
+        elif bg.get("kind") == "image":
+            preview["bg"] = f"背景图：{bg.get('image')}"
+        else:
+            preview["bg"] = bg.get("color")
+    if layout.get("decor") is False:
+        preview["decor"] = False
+    if layout.get("page_number") is False:
+        preview["page_number"] = False
+    if layout.get("hide"):
+        preview["hide"] = layout["hide"]
+    if layout.get("slots"):
+        preview["slots"] = {name: sorted(patch) for name, patch in layout["slots"].items()}
+    elements = layout.get("elements") or []
+    if elements:
+        items = []
+        for element in elements:
+            kind = element.get("kind")
+            if kind == "text":
+                items.append({"text": element.get("text")})
+            elif kind == "icon":
+                items.append({"icon": element.get("name")})
+            elif kind == "image":
+                items.append({"image": element.get("path")})
+            else:
+                items.append({"shape": kind})
+        preview["elements"] = items
+    return preview or None
+
+
 def outline_preview(data: dict) -> dict:
     """Readable outline for the confirmation step; no schema/engine fields."""
     pages = []
@@ -79,6 +118,9 @@ def outline_preview(data: dict) -> dict:
                 continue
             if value:
                 page[key] = value
+        layout_preview = _layout_preview(slide.get("layout"))
+        if layout_preview:
+            page["layout"] = layout_preview
         pages.append(page)
     return {
         "title": data.get("title", ""),

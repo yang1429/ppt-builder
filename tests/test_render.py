@@ -44,7 +44,7 @@ def test_render_course(course):
 
 def test_render_rejects_unknown_page_type(quarterly):
     report = validate_outline(quarterly)
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     normalized = report["outline"]
     normalized["slides"][0]["type"] = "section"
     with pytest.raises(EngineError) as exc:
@@ -53,7 +53,7 @@ def test_render_rejects_unknown_page_type(quarterly):
 
 
 def test_checker_reports_overflow():
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     outline = {
         "slides": [
             {

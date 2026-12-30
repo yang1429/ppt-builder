@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 from engine.cli import run_build, run_check  # noqa: E402
 from engine.errors import EngineError  # noqa: E402
-from engine.layout import available_templates  # noqa: E402
+from engine.layout import available_templates, find_template_path  # noqa: E402
 
 GENERATION_COST = 1
 
@@ -47,6 +47,34 @@ def run_smoke_qa(path: str) -> dict:
     }
 
 
+def template_details(ids: list[str]) -> list[dict]:
+    """模板清单：中文名、适用场景、风格与封面预览图（相对 skill 根目录）。"""
+    details = []
+    for tid in ids:
+        path = find_template_path(tid)
+        meta = {}
+        if path is not None:
+            try:
+                meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
+            except Exception:
+                meta = {}
+        rel = ROOT / "previews" / f"{tid}.png"
+        if rel.is_file():
+            preview = f"previews/{tid}.png"
+        elif path is not None and (path / "preview.png").is_file():
+            preview = str(path / "preview.png")
+        else:
+            preview = None
+        details.append({
+            "id": tid,
+            "name": meta.get("name") or tid,
+            "scene": meta.get("scene") or "",
+            "personality": meta.get("personality") or "",
+            "preview": preview,
+        })
+    return details
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8()
     parser = argparse.ArgumentParser(prog="scripts/build.py")
@@ -70,7 +98,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "templates":
-            result = {"ok": True, "code": "OK", "templates": available_templates()}
+            ids = available_templates()
+            result = {"ok": True, "code": "OK", "templates": ids,
+                      "details": template_details(ids)}
         elif args.command == "check":
             result = run_check(Path(args.outline))
             result["charged"] = False

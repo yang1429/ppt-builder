@@ -48,7 +48,7 @@ def make_outline(path_value: str, page_type: str = "content",
     return {
         "schema_version": "1.0",
         "title": "配图测试",
-        "template_id": "quarterly-review",
+        "template_id": "清爽蓝白",
         "slides": [
             {"type": "cover", "headline": "封面标题", "sub": "副标题"},
             slide,
@@ -94,7 +94,7 @@ def test_image_low_resolution_warns(tmp_path):
 def test_image_requires_template_zone(tmp_path):
     make_png(tmp_path / "fig.png")
     report = validate_outline(make_outline("fig.png"), base_dir=tmp_path)
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     template.pages["content"].image_zone = None
     layout = check_outline(report["outline"], template)
     assert "IMAGE_UNSUPPORTED" in codes(layout)
@@ -104,7 +104,7 @@ def test_render_places_picture_and_caption(tmp_path):
     make_png(tmp_path / "images" / "fig1-1.png")
     report = validate_outline(make_outline("images/fig1-1.png"), base_dir=tmp_path)
     assert report["errors"] == []
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     layout = check_outline(report["outline"], template)
     assert layout["errors"] == [], layout["errors"]
 
@@ -127,7 +127,7 @@ def test_image_narrows_points_and_reports_dropped(tmp_path):
     outline = make_outline("fig.png")
     outline["slides"][1]["points"] = ["这是一条非常长的要点，需要折行才能放下" * 2 for _ in range(5)]
     report = validate_outline(outline, base_dir=tmp_path)
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     layout = check_outline(report["outline"], template)
     assert layout["errors"]
     assert layout["errors"][0]["code"] in ("CONTENT_DROPPED", "SLOT_OVERFLOW")
@@ -137,7 +137,7 @@ def test_render_without_image_keeps_full_width(tmp_path):
     outline = make_outline("fig.png")
     outline["slides"][1].pop("visual")
     report = validate_outline(outline, base_dir=tmp_path)
-    template = load_template("quarterly-review")
+    template = load_template("清爽蓝白")
     blob = render(report["outline"], template, base_dir=tmp_path)
     prs = Presentation(BytesIO(blob))
     pictures = [
@@ -146,7 +146,7 @@ def test_render_without_image_keeps_full_width(tmp_path):
     assert pictures == []
 
 
-@pytest.mark.parametrize("template_id", ["project-proposal", "course-defense"])
+@pytest.mark.parametrize("template_id", ["沉稳炭灰", "简约深蓝"])
 def test_image_zone_loads_for_other_templates(template_id):
     template = load_template(template_id)
     zone = template.pages["content"].image_zone

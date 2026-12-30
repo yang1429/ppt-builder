@@ -1,0 +1,19 @@
+{
+  "id": "简约深蓝",
+  "name": "简约深蓝",
+  "industry": [
+    "教育",
+    "科研",
+    "培训"
+  ],
+  "scene": "授课、答辩、讲解等通用演示",
+  "page_types": [
+    "cover",
+    "section",
+    "content",
+    "compare",
+    "data",
+    "summary"
+  ],
+  "personality": "深蓝标题栏、浅灰底、大留白、字号大、节奏慢"
+}

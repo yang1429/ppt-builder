@@ -1,0 +1,18 @@
+{
+  "id": "沉稳炭灰",
+  "name": "沉稳炭灰",
+  "industry": [
+    "制造",
+    "互联网",
+    "服务业"
+  ],
+  "scene": "方案、评审、汇报等正式演示",
+  "page_types": [
+    "cover",
+    "section",
+    "content",
+    "compare",
+    "summary"
+  ],
+  "personality": "深灰封面与章节页、橙色强调、结论先行"
+}

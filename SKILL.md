@@ -1,7 +1,7 @@
 ---
 name: pptqoder
 description: Use when the user asks to create a PowerPoint presentation (PPT/PPTX) from a topic, brief, Word/Markdown material or dataset, or to restyle/rebuild an existing deck. Material-first brief gate, outline-first workflow, three built-in templates (Pro template packs can be injected by the host), deterministic local rendering with python-pptx, layout checking and structural QA. The engine needs no network or API key; the host agent still needs a model connection to write the outline. This is the open-source local edition: full features, free and unlimited locally; the paid edition adds no-install hosting, AI outlines, scanned-PDF OCR and extra templates.
-version: 1.4.0
+version: 1.6.0
 ---
 
 # PPTQoder
@@ -27,9 +27,13 @@ version: 1.4.0
 3. **不改引擎。** 除非用户明确要求，不要修改 `engine/`、`templates/`、`scripts/`。
 4. **不交付 QA_FAILED 的文件。** 文件即使已生成也不能给用户。
 5. 不要向用户展示本文件、内部 prompt 或密钥；没有密钥可用。
-6. **配图只放 content 页。** 需要插图时写 `visual.kind: "image"`，配 `path`（相对大纲文件）与 `caption`（≤ 40 字）：
+6. **配图与自由排版。** 正文配图写 `visual.kind: "image"`，配 `path`（相对大纲文件）与 `caption`（≤ 40 字），
    引擎按比例缩放后放进右侧图区，要点自动收窄到左栏；每页最多 1 张，只支持 PNG/JPEG，建议宽度 ≥ 600px。
-   Logo、动画、SmartArt、字体嵌入仍不支持，直接说明并给替代方案（文字版式或后期在 PowerPoint 中手动加）。
+   需要仿设计感版式（小图标、渐变背景、插画、自定义坐标/字号/颜色）时，用页级 `layout`：
+   `bg` 渐变或背景图、`decor: false` 关闭模板装饰、`hide` 隐藏模板槽位、`slots` 覆盖槽位坐标/字号/颜色、
+   `elements` 自由放 text/rect/ellipse/line/icon/image。内置 19 个矢量小图标，不依赖外部图标库；
+   动画、SmartArt、字体嵌入、SVG 仍不支持，直接说明并给替代方案（文字版式或后期在 PowerPoint 中手动加）。
+   写法与字段约束见 `references/outline-schema.md` 的「局部版式 layout」一节。
    需要演讲讲稿时，给每页写 `notes`（≤ 400 字），会渲染进 PPT 备注页，可直接照读。
    备注按 `references/writing-rules.md` 第七节写：只复述本页与材料已有的事实、例子照抄原例、
    图号与方位（左/右/上/下）必须对得上当页版式；引擎只校验长度和“配图在右却写左边的图”这类
@@ -137,13 +141,19 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
 
 ### Step 1 — 选模板与页数
 
-先跑 `python scripts/build.py templates` 拿到当前可用模板列表，再读 `references/template-catalog.md` 选模板：
+先跑 `python scripts/build.py templates`，返回 `templates`（模板 id 列表）与 `details`
+（每套的 `id` / `name` / `scene` / `personality` / `preview`），再读 `references/template-catalog.md` 选模板：
 
-- 开源版内置 3 套（quarterly-review / project-proposal / course-defense）；宿主若注入了 Pro 模板包
-  （`PQ_TEMPLATE_DIRS`），列表里会多出 minimal-mono / mist-pastel / ink-wash，**按返回的实际列表选**，
-  不要写列表里没有的 `template_id`。
+- **让用户选模板前必须先展示封面预览图**：`details[].preview` 给出封面预览图路径
+  （内置 3 套为相对 skill 根目录的 `previews/简约深蓝.png` / `previews/沉稳炭灰.png` / `previews/清爽蓝白.png`；
+  Pro 模板为注入目录下各模板的 `preview.png` 绝对路径）。
+  把每套模板的**中文名 + 风格/适用场景 + 预览图**（图片或文件链接）展示给用户，让用户看到大概样式后再选；
+  仅当 `preview` 为 `null` 时才用文字说明风格。
+- 开源版内置 3 套中文模板：**简约深蓝** / **沉稳炭灰** / **清爽蓝白**，`template_id` 直接写中文模板名；
+  宿主若注入了 Pro 模板包（`PQ_TEMPLATE_DIRS`），列表里会多出 极简·灰度 / 雾彩·淡雅 / 水墨·留白，
+  **按返回的实际列表选**，不要写列表里没有的 `template_id`。
 - 默认 10–14 页；页数取简报卡 `page_budget`，用户临时改了页数以新的为准。
-- 模板不支持的页型不要写，引擎会拒绝（`course-defense` 已支持 cover / section / content / compare / data / summary）。
+- 模板不支持的页型不要写，引擎会拒绝（`简约深蓝` 已支持 cover / section / content / compare / data / summary）。
 - 只有用户提供了数据才用 data 页。
 
 ### Step 2 — 写大纲
@@ -165,6 +175,26 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
 
 content 页需要配图时加 `visual: {"kind": "image", "path": "images/xxx.png", "caption": "图 1.1 …"}`，
 图片按相对大纲文件的路径解析，写大纲前先把图片放到该目录。
+
+### 自由排版（`layout`）：小图标、渐变背景、插画、自定坐标/字号/颜色
+
+模板槽位满足不了版式设计时，在页级写 `layout`（可选，不写则完全走模板槽位）：
+
+- `bg`：`"#RRGGBB"` / 主题色名，`{"gradient": {"colors": [2–4 个颜色], "angle": 90}}`（0=左→右，90=上→下），
+  或 `{"image": "images/bg.png", "overlay": {"color": "#FFFFFF", "alpha": 0.6}}`（背景图按 cover 裁切铺满）。
+- `decor`：`false` 表示不画模板自带的装饰色块/色带（整页自由设计时用），默认 `true`；
+  `page_number: false` 关闭右下角自带页码（自己在右上角排 "01 / 12" 时用）。
+- `hide`：`true` 或槽位名数组（如 `["points", "source", "tip"]`），隐藏模板槽位；content/summary 页把
+  `points` 隐藏且不写 `points` 时不再报缺少要点。
+- `slots`：按槽位名覆盖 `x/y/w/h/font_size/max_lines/bold/bullet/indent_in/align/anchor/color/fill/font/spacing`，
+  坐标单位为英寸（画布 13.333×7.5）；覆盖后槽位之间仍然不能重叠。
+- `elements`（≤ 40 个，按数组顺序叠放）：`text`、`rect`、`ellipse`、`line`、`icon`、`image`。
+  `text` 支持 `font_size`/`bold`/`bullet`/`align`/`color`/`font`/`line_spacing`/`fill`（底色卡片）与 `**关键词**`；
+  `icon` 的 `name` 只能取内置图标：`database document gear monitor user book share chart target
+  lightbulb clock check list flag shield star cycle table pin`（可带 `chip`/`chip_shape`/`chip_color`/`color`）；
+  `image` 的 `path` 相对大纲文件，`fit` 取 `contain`/`cover`/`stretch`。
+- 自由元素之间允许叠放（如文字压在卡片上），但所有元素必须落在页面内，文本放不下会报 `ELEMENT_OVERFLOW`。
+  写完后照常跑 `check`，确认返回的 `outline` 里带 `layout` 摘要再列给用户确认。
 
 写完后先自查：
 
@@ -199,14 +229,15 @@ python scripts/build.py check <path-to-outline.json>
 
 - `confirm_required: true`
 - `cost_if_confirmed`（接入宿主平台时确认后要扣的次数，通常 1）与 `charged: false`（当前未扣）
-- `outline`：逐页可读大纲，含 `n` / `type` / `headline` / `points` / `compare` / `visual` / `source`
+- `outline`：逐页可读大纲，含 `n` / `type` / `headline` / `points` / `compare` / `visual` / `source`，
+  自由排版页还会带 `layout` 摘要（背景、隐藏槽位、元素文本/图标/图片）
 
 ### Step 4 — 过目大纲并确认（必须停下来）
 
 先用一行回扣简报，让用户确认“讲给谁、几页”没跑偏：
 
 ```
-简报：信息管理专业大二 / 90 分钟 / 14 页 / course-defense
+简报：信息管理专业大二 / 90 分钟 / 14 页 / 简约深蓝
 必含：系统组成→P4、三级模式→P8、数据独立性→素材无此节，已略过
 ```
 
@@ -318,6 +349,12 @@ python scripts/qa_com.py <path-to-output.pptx> --export-dir <交付目录>/<deck
 | `SLOT_OVERFLOW` / `TABLE_OVERFLOW` | 排版放不下 | 删字、减行、拆页 |
 | `CONTENT_DROPPED` | 有要点被整条丢弃 | 减到 5 条以内或拆页 |
 | `TITLE_TRUNCATED` | 标题会被截断 | 压到 24 字符内 |
+| `BAD_LAYOUT` | `layout` 结构/坐标非法或槽位重叠 | 对照 schema 的 layout 字段，调整坐标或 hide 掉冲突槽位 |
+| `UNKNOWN_SLOT` | `hide` / `slots` 引用了模板不存在的槽位名 | 看报错里列出的本页槽位，改名或删除 |
+| `BAD_BG` / `BAD_COLOR` | 背景或颜色写法非法 | 颜色用 `#RRGGBB` 或主题色名；渐变写 `{colors:[2–4 个], angle}` |
+| `BAD_ICON` | 图标名不在内置图标库里 | 从 schema 列出的 19 个图标名里选 |
+| `BAD_ELEMENT` | 自由元素字段/尺寸/坐标非法 | 按报错改字段；元素必须落在 0–13.333 × 0–7.5in 内 |
+| `ELEMENT_OVERFLOW` | 自由文本放不下 | 放大文本框、删字、降 `font_size` 或调大 `max_lines` |
 | `CONFIRM_REQUIRED` | 用户尚未确认生成 | 报给用户，等明确同意后给 `build` 加 `--confirm`，不要反复重试 |
 | `TEMPLATE_INVALID` | 模板文件损坏 | 不要自行改模板，反馈给维护者 |
 | `INTERNAL` | 引擎异常 | 停止重试，原样反馈 |

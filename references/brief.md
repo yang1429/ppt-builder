@@ -118,7 +118,7 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
   "purpose": "teaching",
   "must_include": ["数据库系统的组成", "三级模式两层映像", "数据独立性"],
   "page_budget": 14,
-  "style": "course-defense，浅色，重点用强调色",
+  "style": "简约深蓝，浅色，重点用强调色",
   "sources": ["教材.pdf 第 1 章", "课标.docx"],
   "degraded": false,
   "open_questions": [],
@@ -146,7 +146,7 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
 ```
 主题：数据库系统概述（信息管理专业大二，90 分钟，14 页）
 必含：系统组成 / 三级模式 / 数据独立性（对应教材 1.1、1.3 节）
-风格：course-defense 浅色
+风格：简约深蓝 浅色
 ```
 
 ## 提问即停
@@ -173,7 +173,7 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
 
 ```json
 {
-  "brief": {"occasion": "第 1 次课，90 分钟", "must_include": ["数据库系统的组成"], "style": "course-defense 浅色"},
+  "brief": {"occasion": "第 1 次课，90 分钟", "must_include": ["数据库系统的组成"], "style": "简约深蓝 浅色"},
   "sources": ["教材.pdf 第 1.1.1 节", "实验数据.xlsx Sheet1"]
 }
 ```

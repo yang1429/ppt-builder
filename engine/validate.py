@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import copy
-import json
 import math
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from .constants import (
     AUDIENCE_MAX,
     DATE_MAX,
+    GEOMETRY_TOL,
     HEADLINE_MAX,
     IMAGE_CAPTION_MAX,
     IMAGE_EXTENSIONS,
     IMAGE_MIN_WIDTH_PX,
     MAX_SLIDES,
     NOTES_MAX,
+    PAGE_H,
+    PAGE_W,
     POINT_MAX,
     POINTS_MAX,
     POINTS_MIN,
@@ -27,12 +30,23 @@ from .constants import (
     TIP_MAX,
 )
 from .content import display_date, image_size, resolve_image_path, strip_marks
-from .layout import available_templates, find_template_path
+from .elements import MAX_ELEMENTS, normalize_element
+from .errors import EngineError
+from .layout import (
+    SLOT_OVERRIDE_FIELDS,
+    available_templates,
+    boxes_overlap,
+    check_image_file,
+    color_token_ok,
+    load_template,
+    parse_bg,
+)
 
 PAGE_TYPES = ("cover", "content", "data", "compare", "summary", "section")
 CHART_KINDS = ("bar", "line", "pie")
 VISUAL_KINDS = ("none",) + CHART_KINDS + ("table", "image")
 _DIGITS = re.compile(r"\d")
+_LAYOUT_KEYS = ("bg", "decor", "page_number", "hide", "slots", "elements")
 
 
 def _clean(value) -> str:
@@ -51,16 +65,6 @@ def _issue(code: str, message: str, slide: int | None = None, slot: str | None =
     if hint:
         data["hint"] = hint
     return data
-
-
-def _template_meta(templates_dir: Path | None, template_id: str) -> dict | None:
-    path = find_template_path(template_id, templates_dir)
-    if path is None:
-        return None
-    try:
-        return json.loads((path / "meta.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
 
 
 def _is_number(value) -> bool:
@@ -392,23 +396,232 @@ def _check_tag_tip(slide: dict, number: int, errors: list, warnings: list,
                                number, "tip", "换一个带提示框的模板，或删掉 tip"))
 
 
-def _template_page_slots(template_path: Path | None, page_type: str,
-                         cache: dict[str, set[str]]) -> set[str]:
-    if page_type in cache:
-        return cache[page_type]
-    names: set[str] = set()
-    if template_path is not None:
+def _patch_number(raw: dict, key: str, low: float, high: float, label: str,
+                  number: int, errors: list, integral: bool = False) -> float | int | None:
+    value = raw.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        errors.append(_issue("BAD_LAYOUT", f"{label} 的 {key} 必须是数字", number, "layout",
+                             f"{key} 取值范围 {low}–{high}"))
+        return None
+    if integral and int(value) != value:
+        errors.append(_issue("BAD_LAYOUT", f"{label} 的 {key} 必须是整数", number, "layout"))
+        return None
+    if not (low - 1e-9 <= float(value) <= high + 1e-9):
+        errors.append(_issue("BAD_LAYOUT", f"{label} 的 {key}={value} 超出 {low}–{high}",
+                             number, "layout"))
+        return None
+    return int(value) if integral else float(value)
+
+
+def _check_slot_patch(name: str, raw: dict, base_slot, colors: dict,
+                      number: int, errors: list) -> dict:
+    label = f"槽位 {name}"
+    patch: dict = {}
+    for key, value in raw.items():
+        if key not in SLOT_OVERRIDE_FIELDS:
+            errors.append(_issue(
+                "BAD_LAYOUT", f"{label} 含未知字段: {key}", number, "layout",
+                f"可覆盖字段: {', '.join(SLOT_OVERRIDE_FIELDS)}",
+            ))
+            continue
+        if key in ("x", "y", "w", "h"):
+            high = PAGE_W if key in ("x", "w") else PAGE_H
+            low = 0.05 if key in ("w", "h") else 0.0
+            parsed = _patch_number(raw, key, low, high, label, number, errors)
+        elif key == "font_size":
+            parsed = _patch_number(raw, key, 6, 96, label, number, errors, integral=True)
+        elif key == "max_lines":
+            parsed = _patch_number(raw, key, 1, 12, label, number, errors, integral=True)
+        elif key in ("bold", "bullet"):
+            if not isinstance(value, bool):
+                errors.append(_issue("BAD_LAYOUT", f"{label} 的 {key} 必须是 true/false",
+                                     number, "layout"))
+                continue
+            parsed = value
+        elif key == "indent_in":
+            parsed = _patch_number(raw, key, 0.0, PAGE_W, label, number, errors)
+        elif key in ("align", "anchor"):
+            allowed = ("left", "center", "right") if key == "align" else ("top", "middle", "bottom")
+            text = _clean(value)
+            if text not in allowed:
+                errors.append(_issue("BAD_LAYOUT", f"{label} 的 {key} 非法: {text}",
+                                     number, "layout", f"可选: {' / '.join(allowed)}"))
+                continue
+            parsed = text
+        elif key in ("color", "fill"):
+            text = _clean(value)
+            if not color_token_ok(text, colors):
+                errors.append(_issue("BAD_COLOR", f"{label} 的 {key} 颜色非法: {text or '(空)'}",
+                                     number, "layout", "使用 #RRGGBB 或主题色名"))
+                continue
+            parsed = text
+        elif key == "font":
+            text = _clean(value)
+            if not text or len(text) > 40:
+                errors.append(_issue("BAD_LAYOUT", f"{label} 的 font 必须为 1–40 字",
+                                     number, "layout", "写主题字体角色（title/body）或字体族名"))
+                continue
+            parsed = text
+        else:  # spacing
+            parsed = _patch_number(raw, key, 0.8, 2.5, label, number, errors)
+        if parsed is not None:
+            patch[key] = parsed
+
+    if base_slot is not None:
+        merged_w = patch.get("w", base_slot.w)
+        indent = patch.get("indent_in", base_slot.indent_in)
+        if indent >= merged_w / 2:
+            errors.append(_issue("BAD_LAYOUT", f"{label} 的 indent_in 过大",
+                                 number, "layout", "indent_in 必须小于半个槽位宽度"))
+    return patch
+
+
+def _check_slide_layout(slide: dict, page_type: str, number: int, errors: list,
+                        template, base_dir: Path | None) -> dict:
+    """校验 slide.layout（背景/隐藏槽位/槽位覆盖/自由元素），写入归一化结果。"""
+    raw = slide.get("layout")
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        errors.append(_issue("BAD_LAYOUT", "layout 必须是对象", number, "layout",
+                             "写成 {bg, hide, slots, elements} 的组合"))
+        slide["layout"] = {}
+        return {}
+    if template is None:
+        return raw
+
+    normalized: dict = {}
+    layout_obj = template.pages.get(page_type)
+    theme = template.theme
+    colors = theme.colors
+    template_slots = layout_obj.slots if layout_obj is not None else {}
+
+    for key in raw:
+        if key not in _LAYOUT_KEYS:
+            errors.append(_issue(
+                "BAD_LAYOUT", f"layout 含未知字段: {key}", number, "layout",
+                f"只支持 {' / '.join(_LAYOUT_KEYS)}",
+            ))
+
+    if "decor" in raw:
+        if not isinstance(raw["decor"], bool):
+            errors.append(_issue("BAD_LAYOUT", "layout.decor 必须是 true/false", number, "layout",
+                                 "false 表示不画模板自带的装饰元素"))
+        elif raw["decor"] is False:
+            normalized["decor"] = False
+
+    if "page_number" in raw:
+        if not isinstance(raw["page_number"], bool):
+            errors.append(_issue("BAD_LAYOUT", "layout.page_number 必须是 true/false",
+                                 number, "layout", "false 表示不画模板自带的右下角页码"))
+        elif raw["page_number"] is False:
+            normalized["page_number"] = False
+
+    if raw.get("bg") not in (None, ""):
         try:
-            raw = json.loads((template_path / f"{page_type}.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            raw = {}
-        names = {
-            str(slot.get("name"))
-            for slot in (raw.get("slots") or [])
-            if isinstance(slot, dict) and slot.get("name")
-        }
-    cache[page_type] = names
-    return names
+            bg = parse_bg(raw["bg"], colors)
+            if bg and bg["kind"] == "image":
+                check_image_file(bg["image"], base_dir, slot="layout", label="背景图")
+            if bg is not None:
+                normalized["bg"] = bg
+        except EngineError as exc:
+            errors.append(_issue(exc.code, exc.message, number, "layout", exc.hint))
+
+    hidden: set[str] = set()
+    hide_raw = raw.get("hide")
+    if hide_raw is True:
+        hidden = set(template_slots)
+        normalized["hide"] = sorted(hidden)
+    elif isinstance(hide_raw, (list, tuple)):
+        names = []
+        for item in hide_raw:
+            name = _clean(item)
+            if not name:
+                continue
+            if name not in template_slots:
+                errors.append(_issue(
+                    "UNKNOWN_SLOT", f"hide 引用了模板不存在的槽位: {name}",
+                    number, "layout", f"本页槽位: {', '.join(template_slots) or '无'}",
+                ))
+                continue
+            names.append(name)
+        hidden = set(names)
+        if names:
+            normalized["hide"] = names
+    elif hide_raw not in (None, False):
+        errors.append(_issue("BAD_LAYOUT", "layout.hide 必须是 true 或槽位名数组",
+                             number, "layout", "如 \"hide\": [\"points\", \"source\"]"))
+
+    slots_raw = raw.get("slots")
+    slots_norm: dict = {}
+    if slots_raw is not None:
+        if not isinstance(slots_raw, dict):
+            errors.append(_issue("BAD_LAYOUT", "layout.slots 必须是对象", number, "layout"))
+        else:
+            for key, patch_raw in slots_raw.items():
+                name = _clean(key)
+                if name not in template_slots:
+                    errors.append(_issue(
+                        "UNKNOWN_SLOT", f"layout.slots 引用了模板不存在的槽位: {name}",
+                        number, "layout", f"本页槽位: {', '.join(template_slots) or '无'}",
+                    ))
+                    continue
+                if not isinstance(patch_raw, dict):
+                    errors.append(_issue("BAD_LAYOUT", f"槽位 {name} 的覆盖值必须是对象",
+                                         number, "layout"))
+                    continue
+                patch = _check_slot_patch(name, patch_raw, template_slots[name],
+                                          colors, number, errors)
+                if patch:
+                    slots_norm[name] = patch
+    if slots_norm:
+        normalized["slots"] = slots_norm
+
+    if template_slots:
+        resolved = []
+        for name, base_slot in template_slots.items():
+            if name in hidden:
+                continue
+            patch = slots_norm.get(name)
+            slot = replace(base_slot, **patch) if patch else base_slot
+            if (slot.x < -GEOMETRY_TOL or slot.y < -GEOMETRY_TOL
+                    or slot.x + slot.w > PAGE_W + GEOMETRY_TOL
+                    or slot.y + slot.h > PAGE_H + GEOMETRY_TOL):
+                errors.append(_issue(
+                    "BAD_LAYOUT", f"槽位 {name} 覆盖后越出页面", number, "layout",
+                    f"画布 {PAGE_W}×{PAGE_H}in，x/y ≥ 0 且 x+w、y+h 不超边界",
+                ))
+            resolved.append((name, slot))
+        for i, (name_a, slot_a) in enumerate(resolved):
+            for name_b, slot_b in resolved[i + 1:]:
+                if boxes_overlap(slot_a.box, slot_b.box):
+                    errors.append(_issue(
+                        "BAD_LAYOUT", f"槽位 {name_a} 与 {name_b} 重叠", number, "layout",
+                        "调开坐标，或把其中一个槽位加进 hide",
+                    ))
+
+    elements_norm = []
+    elements_raw = raw.get("elements")
+    if elements_raw is not None:
+        if not isinstance(elements_raw, list):
+            errors.append(_issue("BAD_LAYOUT", "layout.elements 必须是数组", number, "layout"))
+        elif len(elements_raw) > MAX_ELEMENTS:
+            errors.append(_issue(
+                "BAD_LAYOUT", f"elements 有 {len(elements_raw)} 个，超过 {MAX_ELEMENTS}",
+                number, "layout", "一页控制在 40 个元素以内",
+            ))
+        else:
+            for index, item in enumerate(elements_raw):
+                try:
+                    elements_norm.append(normalize_element(item, colors, base_dir))
+                except EngineError as exc:
+                    errors.append(_issue(exc.code, exc.message, number,
+                                         f"elements[{index}]", exc.hint))
+    if elements_norm:
+        normalized["elements"] = elements_norm
+
+    slide["layout"] = normalized
+    return normalized
 
 
 def validate_outline(
@@ -464,17 +677,16 @@ def validate_outline(
     template_id = _clean(data.get("template_id"))
     data["template_id"] = template_id
     available = available_templates(templates_dir)
-    meta = None
-    template_path = find_template_path(template_id, templates_dir) if template_id else None
-    slot_cache: dict[str, set[str]] = {}
+    template = None
     if template_id not in available:
         errors.append(_issue("UNKNOWN_TEMPLATE", f"模板不存在: {template_id or '(空)'}",
                              hint=f"可用模板: {', '.join(available) or '无'}"))
     else:
-        meta = _template_meta(templates_dir, template_id)
-        if meta is None:
-            errors.append(_issue("TEMPLATE_INVALID", f"模板 {template_id} 的 meta.json 无法读取"))
-    page_types = [str(t) for t in ((meta or {}).get("page_types") or [])]
+        try:
+            template = load_template(template_id, templates_dir)
+        except EngineError as exc:
+            errors.append(_issue(exc.code, exc.message, hint=exc.hint))
+    page_types = template.page_types if template is not None else []
 
     slides = data.get("slides")
     if not isinstance(slides, list) or not slides:
@@ -534,6 +746,10 @@ def validate_outline(
                     "改成“右边的图 1.x”，或去掉方位词",
                 ))
 
+        layout_override = _check_slide_layout(slide, page_type, number, errors,
+                                              template, base_dir)
+        hidden_slots = set(layout_override.get("hide") or [])
+
         if page_type == "cover":
             sub = _clean(slide.get("sub"))
             if sub and len(sub) > SUB_MAX:
@@ -543,9 +759,12 @@ def validate_outline(
             if slide.get("points"):
                 errors.append(_issue("FIELD_NOT_ALLOWED", "cover 页不能有 points", number, "points"))
         elif page_type in ("content", "summary"):
-            _check_points(slide, number, errors)
+            # 自由排版把 points 槽位隐藏且不写要点时，不再强制要求 points
+            if not ("points" in hidden_slots and slide.get("points") in (None, [])):
+                _check_points(slide, number, errors)
         elif page_type == "compare":
-            _check_compare(slide, number, errors)
+            if not ({"left_points", "right_points"} <= hidden_slots and not slide.get("compare")):
+                _check_compare(slide, number, errors)
         elif page_type == "section":
             kicker = _clean(slide.get("kicker"))
             if kicker and len(kicker) > 8:
@@ -554,12 +773,16 @@ def validate_outline(
 
         _check_visual(slide, page_type, number, errors, warnings, base_dir)
         _check_source(slide, page_type, number, errors, warnings)
+        if template is not None and page_type in template.pages:
+            visible_slots = set(template.pages[page_type].slots) - hidden_slots
+        else:
+            visible_slots = None
         _check_tag_tip(
             slide,
             number,
             errors,
             warnings,
-            _template_page_slots(template_path, page_type, slot_cache),
+            visible_slots,
         )
 
     return {"errors": errors, "warnings": warnings, "outline": data}

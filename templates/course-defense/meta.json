@@ -1,8 +1,0 @@
-{
-  "id": "course-defense",
-  "name": "课程 / 答辩",
-  "industry": ["教育", "科研", "培训"],
-  "scene": "论文答辩 / 课程汇报",
-  "page_types": ["cover", "section", "content", "compare", "data", "summary"],
-  "personality": "深蓝标题栏、大量留白、字号大、节奏慢"
-}

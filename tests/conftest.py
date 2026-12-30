@@ -19,14 +19,14 @@ def load_fixture(name: str) -> dict:
 
 @pytest.fixture()
 def quarterly() -> dict:
-    return load_fixture("quarterly-review")
+    return load_fixture("清爽蓝白")
 
 
 @pytest.fixture()
 def proposal() -> dict:
-    return load_fixture("project-proposal")
+    return load_fixture("沉稳炭灰")
 
 
 @pytest.fixture()
 def course() -> dict:
-    return load_fixture("course-defense")
+    return load_fixture("简约深蓝")

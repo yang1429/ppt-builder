@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from .charts import fit_table
 from .content import slot_payload, strip_marks
+from .elements import element_text_fit
 from .errors import EngineError
 from .fit import fit_block, fit_text
-from .layout import Slot, Template, fit_image_slot
+from .layout import Slot, Template, apply_slide_layout, fit_image_slot
 
 # tip 槽位在渲染时会内缩留出色条与边距，检查时按同一尺寸量。
 TIP_INSET = 0.40
@@ -33,21 +34,23 @@ def check_outline(outline: dict, template: Template) -> dict:
         layout = template.pages.get(slide.get("type", ""))
         if layout is None:
             continue
+        page = apply_slide_layout(layout, slide)
 
         has_image = (slide.get("visual") or {}).get("kind") == "image"
-        if has_image and layout.image_zone is None:
+        if has_image and page.image_zone is None:
             errors.append(_issue(
                 "IMAGE_UNSUPPORTED",
-                f"模板 {template.meta.get('id')} 的 {layout.page_type} 页没有图区",
+                f"模板 {template.meta.get('id')} 的 {page.page_type} 页没有图区",
                 number,
                 "visual",
                 "换一个支持配图的模板或页型",
             ))
             has_image = False
 
-        for slot in layout.slots.values():
+        for slot in page.slots.values():
             if has_image and slot.name == "points":
-                slot = fit_image_slot(slot, layout.image_zone)
+                slot = fit_image_slot(slot, page.image_zone)
+            spacing = slot.spacing or template.theme.line_spacing
             kind, payload = slot_payload(slot.name, slide, outline)
             if kind == "none":
                 continue
@@ -64,7 +67,7 @@ def check_outline(outline: dict, template: Template) -> dict:
                         slot.font_size,
                         1,
                         min_size=max(8, slot.font_size - 4),
-                        spacing=template.theme.line_spacing,
+                        spacing=spacing,
                     )
                     if fit.overflow:
                         errors.append(_issue(
@@ -83,7 +86,7 @@ def check_outline(outline: dict, template: Template) -> dict:
                     slot.max_lines,
                     bold=slot.bold,
                     min_size=_min_size(slot),
-                    spacing=template.theme.line_spacing,
+                    spacing=spacing,
                     indent_in=slot.indent_in,
                 )
                 if fit.overflow:
@@ -123,7 +126,7 @@ def check_outline(outline: dict, template: Template) -> dict:
                     slot.max_lines,
                     bold=slot.bold,
                     min_size=_min_size(slot),
-                    spacing=template.theme.line_spacing,
+                    spacing=spacing,
                     indent_in=slot.indent_in if slot.bullet else 0.0,
                 )
                 if fit.overflow:
@@ -159,7 +162,7 @@ def check_outline(outline: dict, template: Template) -> dict:
                     rows,
                     slot.w,
                     slot.h,
-                    spacing=template.theme.line_spacing,
+                    spacing=spacing,
                 )
                 if plan.overflow:
                     errors.append(_issue(
@@ -177,6 +180,20 @@ def check_outline(outline: dict, template: Template) -> dict:
                         slot.name,
                         "把单元格压到两行以内",
                     ))
+
+        for index, element in enumerate(page.elements):
+            if element.get("kind") != "text":
+                continue
+            fit = element_text_fit(element, template.theme)
+            if fit.overflow or fit.truncated:
+                errors.append(_issue(
+                    "ELEMENT_OVERFLOW",
+                    f"文本元素放不下：需要 {fit.height_in:.2f}in 或超过 "
+                    f"{element.get('max_lines')} 行，可用 {element.get('h'):.2f}in",
+                    number,
+                    f"elements[{index}]",
+                    "放大文本框、删字、降低 font_size，或调大 max_lines",
+                ))
 
     return {"errors": errors, "warnings": warnings}
 

@@ -23,7 +23,7 @@ def _run(capsys, argv):
 
 
 def test_check_returns_readable_outline_for_confirmation(capsys):
-    code, payload = _run(capsys, ["check", str(FIXTURES / "quarterly-review.json")])
+    code, payload = _run(capsys, ["check", str(FIXTURES / "清爽蓝白.json")])
 
     assert code == 0
     assert payload["ok"] is True
@@ -52,7 +52,7 @@ def test_check_returns_readable_outline_for_confirmation(capsys):
 
 
 def test_check_keeps_chart_data_in_outline(capsys):
-    _code, payload = _run(capsys, ["check", str(FIXTURES / "quarterly-review.json")])
+    _code, payload = _run(capsys, ["check", str(FIXTURES / "清爽蓝白.json")])
 
     visual_page = next(
         page for page in payload["outline"]["slides"] if page.get("visual", {}).get("kind") == "pie"
@@ -65,7 +65,7 @@ def test_check_keeps_chart_data_in_outline(capsys):
 def test_build_without_confirm_writes_nothing(capsys, tmp_path):
     target = tmp_path / "deck.pptx"
 
-    code, payload = _run(capsys, ["build", str(FIXTURES / "quarterly-review.json"), "-o", str(target)])
+    code, payload = _run(capsys, ["build", str(FIXTURES / "清爽蓝白.json"), "-o", str(target)])
 
     assert code == 1
     assert payload["ok"] is False
@@ -83,7 +83,7 @@ def test_build_with_confirm_writes_file(capsys, tmp_path):
 
     code, payload = _run(
         capsys,
-        ["build", str(FIXTURES / "quarterly-review.json"), "-o", str(target), "--no-qa", "--confirm"],
+        ["build", str(FIXTURES / "清爽蓝白.json"), "-o", str(target), "--no-qa", "--confirm"],
     )
 
     assert code == 0
@@ -96,7 +96,7 @@ def test_build_with_confirm_writes_file(capsys, tmp_path):
 
 
 def test_build_reports_real_errors_before_asking_for_confirmation(capsys, tmp_path):
-    outline = json.loads((FIXTURES / "quarterly-review.json").read_text(encoding="utf-8"))
+    outline = json.loads((FIXTURES / "清爽蓝白.json").read_text(encoding="utf-8"))
     outline["template_id"] = "missing-template"
     broken = tmp_path / "broken.json"
     broken.write_text(json.dumps(outline, ensure_ascii=False), encoding="utf-8")

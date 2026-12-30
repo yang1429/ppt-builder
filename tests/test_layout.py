@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -18,9 +19,9 @@ from engine.layout import (
 
 # 开源版内置三套；其余三套属于 Pro 模板包，只由宿主经 PQ_TEMPLATE_DIRS 注入
 TEMPLATES = (
-    "quarterly-review",
-    "project-proposal",
-    "course-defense",
+    "清爽蓝白",
+    "沉稳炭灰",
+    "简约深蓝",
 )
 
 PRO_TEMPLATES = Path(__file__).resolve().parents[2] / "host" / "templates"
@@ -30,12 +31,21 @@ def test_available_templates():
     assert set(available_templates()) >= set(TEMPLATES)
 
 
+def test_builtin_templates_use_chinese_names_and_have_previews():
+    root = Path(__file__).resolve().parents[1]
+    for tid in TEMPLATES:
+        meta = json.loads((root / "templates" / tid / "meta.json").read_text(encoding="utf-8"))
+        assert meta["id"] == tid
+        assert meta["name"] == tid
+        assert (root / "previews" / f"{tid}.png").is_file()
+
+
 @pytest.mark.skipif(not PRO_TEMPLATES.is_dir(), reason="未检出 Pro 模板包")
 def test_pro_template_pack_injected(monkeypatch):
     monkeypatch.setenv("PQ_TEMPLATE_DIRS", str(PRO_TEMPLATES))
     names = set(available_templates())
     assert set(TEMPLATES) <= names
-    assert {"minimal-mono", "mist-pastel", "ink-wash"} <= names
+    assert {"极简·灰度", "雾彩·淡雅", "水墨·留白"} <= names
 
 
 @pytest.mark.parametrize("template_id", TEMPLATES)
