@@ -144,10 +144,12 @@ python scripts/gather.py <素材目录> --out <交付目录>/.draft/<deck>-sourc
 先跑 `python scripts/build.py templates`，返回 `templates`（模板 id 列表）与 `details`
 （每套的 `id` / `name` / `scene` / `personality` / `preview`），再读 `references/template-catalog.md` 选模板：
 
-- **让用户选模板前必须先展示封面预览图**：`details[].preview` 给出封面预览图路径
-  （内置 3 套为相对 skill 根目录的 `previews/简约深蓝.png` / `previews/沉稳炭灰.png` / `previews/清爽蓝白.png`；
-  Pro 模板为注入目录下各模板的 `preview.png` 绝对路径）。
-  把每套模板的**中文名 + 风格/适用场景 + 预览图**（图片或文件链接）展示给用户，让用户看到大概样式后再选；
+- **让用户选模板前必须先展示封面预览图（不能只列模板名，也不能只放"预览"文字链接）**：
+  `details[]` 里 `preview` 是 PNG 绝对路径，`preview_url` 是可直接展示的 `computer:///...` 链接。
+  在回复里用 Markdown 图片语法把每套封面直接贴出来（如 `![简约深蓝](computer:///.../previews/简约深蓝.png)`），
+  并配上**中文名 + 风格/适用场景**，让用户看到实际画面后再选；
+  若当前界面不支持内嵌图片，再补一条可点击的文件链接/路径。
+  内置 3 套的图在 skill 目录 `previews/<id>.png`；Pro 模板是其注入目录下的 `preview.png`。
   仅当 `preview` 为 `null` 时才用文字说明风格。
 - 开源版内置 3 套中文模板：**简约深蓝** / **沉稳炭灰** / **清爽蓝白**，`template_id` 直接写中文模板名；
   宿主若注入了 Pro 模板包（`PQ_TEMPLATE_DIRS`），列表里会多出 极简·灰度 / 雾彩·淡雅 / 水墨·留白，

@@ -218,7 +218,7 @@ content 页可选 `image_zone`（x/y/w/h 加 caption_h、gap、points_font_size�
 PQ_TEMPLATE_DIRS=D:\path\to\host\templates
 ```
 
-- `python scripts/build.py templates` 会列出内置 + 注入目录里的全部模板，并在 `details` 里返回中文名、适用场景与封面预览图路径（内置模板为 `previews/<id>.png`，Pro 模板为各自模板目录下的 `preview.png`）；选模板前先把预览图展示给用户，按实际返回选 `template_id`；
+- `python scripts/build.py templates` 会列出内置 + 注入目录里的全部模板，并在 `details` 里返回中文名、适用场景、封面预览图绝对路径 `preview` 与 `computer:///...` 链接 `preview_url`（内置模板图为 `previews/<id>.png`，Pro 模板为各自模板目录下的 `preview.png`）；选模板前必须用 Markdown 图片直接展示封面预览图，按实际返回选 `template_id`；
 - 同 id 模板同时存在时，内置目录优先；
 - 没有注入时用 Pro 模板会返回 `UNKNOWN_TEMPLATE`，`hint` 里列出当前可用模板。
 

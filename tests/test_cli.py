@@ -22,6 +22,22 @@ def _run(capsys, argv):
     return code, payload
 
 
+def test_templates_returns_chinese_names_and_preview_urls(capsys):
+    code, payload = _run(capsys, ["templates"])
+
+    assert code == 0
+    assert payload["ok"] is True
+    assert set(payload["templates"]) == {"清爽蓝白", "沉稳炭灰", "简约深蓝"}
+    details = {item["id"]: item for item in payload["details"]}
+    for tid in ("清爽蓝白", "沉稳炭灰", "简约深蓝"):
+        item = details[tid]
+        assert item["name"] == tid
+        assert Path(item["preview"]).is_absolute()
+        assert Path(item["preview"]).is_file()
+        assert item["preview_url"].startswith("computer:///")
+        assert item["preview_url"].endswith(f"/previews/{tid}.png")
+
+
 def test_check_returns_readable_outline_for_confirmation(capsys):
     code, payload = _run(capsys, ["check", str(FIXTURES / "清爽蓝白.json")])
 

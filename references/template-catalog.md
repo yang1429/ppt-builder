@@ -12,7 +12,7 @@
 
 - 选模板前先跑 `python scripts/build.py templates`，按返回的实际列表选；
 - 内置模板的中文名即模板 id（`template_id` 直接写中文名）；
-- **选模板前先把封面预览图展示给用户**：`templates` 输出的 `details[].preview` 给出预览图路径（相对 skill 根目录）：
+- **选模板前先把封面预览图展示给用户**：`templates` 输出的 `details[].preview` 是预览图绝对路径，`details[].preview_url` 是 `computer:///...` 链接；在回复里用 Markdown 图片语法直接展示（不要把路径写成纯文字或只给"预览"链接）：
 
   | 模板 id | 预览图 | 风格关键词 |
   |---|---|---|
@@ -20,7 +20,7 @@
   | 沉稳炭灰 | `previews/沉稳炭灰.png` | 深灰封面、橙色强调、章节感强、结论先行 |
   | 清爽蓝白 | `previews/清爽蓝白.png` | 白底、蓝金强调、左对齐、数据前置 |
 
-- Pro 模板注入后同样带封面预览图（各模板目录下的 `preview.png`，`details[].preview` 返回绝对路径），选模板前一并展示；
+- Pro 模板注入后同样带封面预览图（各模板目录下的 `preview.png`，`details[].preview` / `preview_url` 返回绝对路径与 `computer:///...` 链接），选模板前一并展示；
 - 没注入 Pro 包时用 Pro 模板会返回 `UNKNOWN_TEMPLATE`；
 - Pro 模板包会持续新增，`templates` 返回什么就用什么，不要凭记忆写 id；仅当 `preview` 为 null 时才用文字描述风格。
 

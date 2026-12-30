@@ -47,8 +47,15 @@ def run_smoke_qa(path: str) -> dict:
     }
 
 
+def _computer_url(path: Path) -> str:
+    posix = path.resolve().as_posix()
+    if not posix.startswith("/"):
+        posix = "/" + posix
+    return f"computer://{posix}"
+
+
 def template_details(ids: list[str]) -> list[dict]:
-    """模板清单：中文名、适用场景、风格与封面预览图（相对 skill 根目录）。"""
+    """模板清单：中文名、适用场景、风格与封面预览图（绝对路径 + computer:// 链接）。"""
     details = []
     for tid in ids:
         path = find_template_path(tid)
@@ -58,19 +65,19 @@ def template_details(ids: list[str]) -> list[dict]:
                 meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
             except Exception:
                 meta = {}
-        rel = ROOT / "previews" / f"{tid}.png"
-        if rel.is_file():
-            preview = f"previews/{tid}.png"
+        builtin = ROOT / "previews" / f"{tid}.png"
+        candidate = None
+        if builtin.is_file():
+            candidate = builtin
         elif path is not None and (path / "preview.png").is_file():
-            preview = str(path / "preview.png")
-        else:
-            preview = None
+            candidate = path / "preview.png"
         details.append({
             "id": tid,
             "name": meta.get("name") or tid,
             "scene": meta.get("scene") or "",
             "personality": meta.get("personality") or "",
-            "preview": preview,
+            "preview": str(candidate.resolve()) if candidate else None,
+            "preview_url": _computer_url(candidate) if candidate else None,
         })
     return details
 
